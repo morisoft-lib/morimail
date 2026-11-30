@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Amazon SES Support
 status: planning
-last_updated: "2026-11-30T12:33:17.295Z"
+last_updated: "2026-11-30T13:00:00.000Z"
 last_activity: 2026-11-30
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,18 +17,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-24 after v0.2.0 milestone)
+See: .planning/PROJECT.md (updated 2026-11-30 at v0.3.0 milestone start)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Planning next milestone
+**Current focus:** Phase 10: SES Transport
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-11-30 — Milestone v0.3.0 started
+Phase: 10 of 12 (SES Transport); v0.3.0 covers Phases 10-12
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-30 — v0.3.0 roadmap created (Phases 10-12, 18/18 requirements mapped)
 
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -110,6 +111,9 @@ v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milest
 - The `cid:` pattern lives in the core and is copied into the sample (`Campaign`) and the helper (`HtmlImages`); each copy is pinned equal by a `cidPatternAgreesWithTheCore` test. A `cid:` id ends at `<`.
 - `morimail-html` depends on `morimail` in compile scope (G-07-2).
 - `docs/release.md` deploys are guarded against `-SNAPSHOT` POMs; `main` is at `0.3.0-SNAPSHOT` and Phase 9 work ships with 0.3.0.
+- [v0.3.0 start]: No new dependency (no AWS SDK, no Angus Mail). Credentials are explicit only and travel with the region in the opaque transport options map (no `TokenProvider`, no new interface). SES v1 and the SES SMTP endpoint stay out.
+- [v0.3.0 requirements]: REQUIREMENTS.md defaults 1-8 accepted by the owner on 2026-11-30, all correctable after the live test (AccessDenied → sender-rejected, MessageRejected → permanent by name, throttling → transient by name, blocked extensions in `validate`, public `baseUrl`, HTTP/1.1 forced, literal `accessKeyId` in the sample with secrets by environment variable name, hard stop after the transport phase).
+- [v0.3.0 roadmap]: Three phases (coarse). The research's signer, provider and transport phases are merged into Phase 10. TEST-04 closes in Phase 11 after the live run. Phase 10 writes `LiveSesTest`.
 
 ### Pending Todos
 
@@ -117,6 +121,8 @@ None yet.
 
 ### Blockers/Concerns
 
+- [Checkpoint]: Hard stop after Phase 10. Phases 11 and 12 wait for the owner's `LiveSesTest` report (REQUIREMENTS.md default 8).
+- [Phase 10]: The SES error table, the 40,000,000-byte boundary, non-ASCII display names, the inline content-ID form and the request-id and error-type header names are research hypotheses until the owner's live run.
 - [Phase 3]: Live test done: PS256 accepted, 403/404 rows confirmed, size limits are binary MiB. Still unverified live: `from` display name, shared mailbox as sender, out-of-scope RBAC, `MailboxNotEnabledForRESTAPI`, mailbox 401 (WireMock-covered only).
 - [Checkpoint]: Owner confirmed `LICENSE` holder, `SECURITY.md` contact, `Co-Authored-By` trailer and the 20/min rate (Phase 3 UAT). The `saveToSentItems` default in the sample is still unconfirmed.
 - [Phase 02]: The journal has no exclusive lock, so two concurrent runs on one campaign can double-send (review IN-06, left out under Rule 0); `attachments/` skips only dot-files, so `Thumbs.db`/`desktop.ini` are still attached. Phase 6 applied the same rule to `inline/` (dot-files skipped); `Thumbs.db` in `inline/` fails pre-flight as a non-image file.
@@ -134,6 +140,7 @@ None yet.
 
 - Phase 7 added: HTML Image Helper Module (morimail-html, spec §10.4), owner request 2026-11-22; former Phase 7 Docs and Release Readiness renumbered to 8
 - Phase 9 added: v0.2.0 tech debt cleanup (gaps from the v0.2.0 milestone audit)
+- v0.3.0 roadmap created 2026-11-30: Phase 10 SES Transport, Phase 11 Live Findings and SES in the Serial-Mail Sample, Phase 12 SES Docs; hard stop after Phase 10
 
 ## Deferred Items
 
@@ -146,11 +153,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-24T05:54:29.169Z
-Stopped at: Milestone v0.2.0 archived
+Last session: 2026-11-30
+Stopped at: v0.3.0 roadmap written (not committed), awaiting owner approval
 Resume file: None
 
 ## Operator Next Steps
 
-
-- Start the next milestone with /gsd-new-milestone
+- Approve the v0.3.0 roadmap, then discuss Phase 10 with `/gsd-discuss-phase 10`

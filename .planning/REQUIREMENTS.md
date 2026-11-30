@@ -80,12 +80,32 @@ Which phases cover which requirements. Filled by the roadmapper.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| SIGV-01 | Phase 10 | Pending |
+| SIGV-02 | Phase 10 | Pending |
+| SIGV-03 | Phase 10 | Pending |
+| SES-01 | Phase 10 | Pending |
+| SES-02 | Phase 10 | Pending |
+| SES-03 | Phase 10 | Pending |
+| SES-04 | Phase 10 | Pending |
+| SES-05 | Phase 10 | Pending |
+| SES-06 | Phase 10 | Pending |
+| SES-07 | Phase 10 | Pending |
+| SES-08 | Phase 10 | Pending |
+| SES-09 | Phase 10 | Pending |
+| CLI-19 | Phase 11 | Pending |
+| CLI-20 | Phase 11 | Pending |
+| CLI-21 | Phase 11 | Pending |
+| DOCS-08 | Phase 12 | Pending |
+| DOCS-09 | Phase 12 | Pending |
+| TEST-04 | Phase 11 | Pending |
 
 **Coverage:**
-- v0.3.0 requirements: 17 total
-- Mapped to phases: 0
-- Unmapped: 17 ⚠️
+- v0.3.0 requirements: 18 total (first counted as 17; the list holds 18 IDs)
+- Mapped to phases: 18
+- Unmapped: 0 ✓
+- Phase 10: 12 (SIGV-01..03, SES-01..09); Phase 11: 4 (TEST-04, CLI-19..21); Phase 12: 2 (DOCS-08, DOCS-09)
+- TEST-04 is closed in Phase 11, after the owner's live run; Phase 10 writes `LiveSesTest` for the hard stop
 
 ---
 *Requirements defined: 2026-11-30*
-*Last updated: 2026-11-30 after initial definition*
+*Last updated: 2026-11-30 after roadmap creation (traceability filled)*
