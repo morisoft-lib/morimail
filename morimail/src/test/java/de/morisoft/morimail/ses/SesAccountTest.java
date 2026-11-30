@@ -167,6 +167,14 @@ class SesAccountTest {
                 "option baseUrl must be an absolute https URL (http only for localhost)", url);
     }
 
+    /** A query, a fragment or user info would make the signed path differ from the path on the wire. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://example.org?x=1", "https://example.org#a", "https://user:pw@example.org"})
+    void baseUrlMustHaveNoQueryFragmentOrUserInfo(String url) {
+        assertRejected(account().option("baseUrl", url),
+                "option baseUrl must be an absolute https URL (http only for localhost)", url);
+    }
+
     @Test
     void baseUrlMustBeAString() {
         assertRejected(account().option("baseUrl", 8080),

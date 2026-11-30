@@ -153,10 +153,15 @@ public final class SesTransportProvider implements TransportProvider {
         return text;
     }
 
-    /** True for https, and for http only when the host is this machine (a test server). */
+    /**
+     * True for https, and for http only when the host is this machine (a test server). A query, a
+     * fragment or user info is refused: the send path is appended to the text, so they would move
+     * the path that is signed away from the path that is sent.
+     */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
-        if (host == null) {
+        if (host == null || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || uri.getRawUserInfo() != null) {
             return false;
         }
         if ("https".equalsIgnoreCase(uri.getScheme())) {

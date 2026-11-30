@@ -57,7 +57,7 @@ Each default below is a choice that only the owner's `LiveSesTest` run can confi
 - **Bare recipients and Reply-To (SESF-02).** Recipients and Reply-To are sent as bare addresses, without a display name.
 - **HTTP/1.1, no redirects.** The client speaks HTTP/1.1 and never follows a redirect.
 - **A7, the default port in the signed `Host`.** The JDK drops an explicit default port from `Host` (seen for http 80 on JDK 21), so the transport strips 80 and 443 before signing.
-- **A8, the region pattern.** The region must match `[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}`. A FIPS or dual-stack host goes through `baseUrl`.
+- **A8, the region pattern.** The region must match `[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}`. A FIPS or dual-stack host goes through `baseUrl`, which must be an absolute https URL (http for loopback only) without a query, a fragment or user info, because the send path is appended to the text and signed.
 
 ## Differences from the Microsoft documentation
 
