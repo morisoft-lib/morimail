@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.morisoft.morimail.graph.GraphTransportProvider;
+import de.morisoft.morimail.ses.SesTransportProvider;
 import de.morisoft.morimail.test.RecordingTransportProvider;
 import java.util.Iterator;
 import java.util.List;
@@ -212,13 +213,27 @@ class TransportRegistryTest {
     @Test
     void builtInGraphResolvesWithoutAServiceLoaderEntry() {
         assertThat(TransportRegistry.load().find("graph")).isInstanceOf(GraphTransportProvider.class);
-        assertThat(BuiltInTransports.providers()).hasSize(1);
+        assertThat(BuiltInTransports.providers()).extracting(TransportProvider::id).containsExactly("graph", "ses");
         assertThatThrownBy(() -> BuiltInTransports.providers().add(new FirstProvider("x")))
                 .isInstanceOf(UnsupportedOperationException.class);
         List<String> serviceLoaderIds = ServiceLoader.load(TransportProvider.class).stream()
                 .map(provider -> provider.get().id())
                 .toList();
-        assertThat(serviceLoaderIds).contains("recording").doesNotContain("graph");
+        assertThat(serviceLoaderIds).contains("recording").doesNotContain("graph", "ses");
+    }
+
+    @Test
+    void builtInSesResolvesWithoutAServiceLoaderEntry() {
+        assertThat(TransportRegistry.load().find("ses")).isInstanceOf(SesTransportProvider.class);
+    }
+
+    @Test
+    void externalSesIsRejectedAsDuplicateOfTheBuiltIn() {
+        assertThatThrownBy(() -> TransportRegistry.of(BuiltInTransports.providers(),
+                List.of(new FirstProvider("ses"))))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(SesTransportProvider.class.getName())
+                .hasMessageEndingWith("(built-in)");
     }
 
     @Test
@@ -234,6 +249,6 @@ class TransportRegistryTest {
     void unknownIdListsTheBuiltInGraph() {
         assertThatThrownBy(() -> TransportRegistry.load().find("nope"))
                 .isExactlyInstanceOf(IllegalArgumentException.class)
-                .hasMessageEndingWith("Available: graph, recording");
+                .hasMessageEndingWith("Available: graph, recording, ses");
     }
 }

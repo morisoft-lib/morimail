@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
  *
  * <ul>
  *   <li>The core imports only {@code java.*}, and names no other qualified type either. Only
- *       {@code BuiltInTransports} may use types of the graph package.
- *   <li>No other core file mentions the graph or the entra package.
- *   <li>The graph and entra packages do not reference each other.
+ *       {@code BuiltInTransports} may use types of the graph and ses packages.
+ *   <li>No other core file mentions the graph, the entra or the ses package.
+ *   <li>The graph, entra and ses packages do not reference each other.
  * </ul>
  */
 class ImportRulesTest {
@@ -31,6 +31,11 @@ class ImportRulesTest {
     private static final String CORE = "src/main/java/de/morisoft/morimail";
     private static final String GRAPH_PACKAGE = "de.morisoft.morimail.graph";
     private static final String ENTRA_PACKAGE = "de.morisoft.morimail.entra";
+    private static final String SES_PACKAGE = "de.morisoft.morimail.ses";
+    /** The packages BuiltInTransports may import and name. */
+    private static final List<String> BUILT_IN_PACKAGES = List.of(GRAPH_PACKAGE, SES_PACKAGE);
+    /** The packages that stay apart from each other. */
+    private static final List<String> SEPARATE_PACKAGES = List.of(GRAPH_PACKAGE, ENTRA_PACKAGE, SES_PACKAGE);
     private static final String BUILT_IN = "BuiltInTransports.java";
 
     private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
@@ -57,18 +62,21 @@ class ImportRulesTest {
             String code = withoutComments(file);
             checkImports(file, code, builtIn, violations);
             checkQualifiedNames(file, code, builtIn, violations);
-            checkMentions(file, code, GRAPH_PACKAGE, !builtIn, violations);
+            for (String packageName : BUILT_IN_PACKAGES) {
+                checkMentions(file, code, packageName, !builtIn, violations);
+            }
             checkMentions(file, code, ENTRA_PACKAGE, true, violations);
         }
-        List<Path> graphFiles = javaFiles(module.resolve(CORE).resolve("graph"), Integer.MAX_VALUE);
-        List<Path> entraFiles = javaFiles(module.resolve(CORE).resolve("entra"), Integer.MAX_VALUE);
-        assertThat(graphFiles).as("graph files").isNotEmpty();
-        assertThat(entraFiles).as("entra files").isNotEmpty();
-        for (Path file : graphFiles) {
-            checkMentions(file, withoutComments(file), ENTRA_PACKAGE, true, violations);
-        }
-        for (Path file : entraFiles) {
-            checkMentions(file, withoutComments(file), GRAPH_PACKAGE, true, violations);
+        for (String packageName : SEPARATE_PACKAGES) {
+            String segment = packageName.substring(packageName.lastIndexOf('.') + 1);
+            List<Path> files = javaFiles(module.resolve(CORE).resolve(segment), Integer.MAX_VALUE);
+            assertThat(files).as(segment + " files").isNotEmpty();
+            for (Path file : files) {
+                String code = withoutComments(file);
+                for (String other : SEPARATE_PACKAGES) {
+                    checkMentions(file, code, other, !other.equals(packageName), violations);
+                }
+            }
         }
 
         Collections.sort(violations);
@@ -79,8 +87,7 @@ class ImportRulesTest {
         Matcher matcher = IMPORT_LINE.matcher(code);
         while (matcher.find()) {
             String name = matcher.group(1);
-            boolean allowed = name.startsWith("java.")
-                    || (builtIn && name.startsWith(GRAPH_PACKAGE + "."));
+            boolean allowed = name.startsWith("java.") || (builtIn && inBuiltInPackage(name));
             if (!allowed) {
                 report(violations, file, "imports " + name);
             }
@@ -94,11 +101,15 @@ class ImportRulesTest {
             String name = matcher.group();
             boolean allowed = name.startsWith("java.")
                     || CORE_TYPE.matcher(name).matches()
-                    || (builtIn && name.startsWith(GRAPH_PACKAGE + "."));
+                    || (builtIn && inBuiltInPackage(name));
             if (!allowed) {
                 report(violations, file, "references " + name);
             }
         }
+    }
+
+    private static boolean inBuiltInPackage(String name) {
+        return BUILT_IN_PACKAGES.stream().anyMatch(packageName -> name.startsWith(packageName + "."));
     }
 
     private void checkMentions(Path file, String code, String packageName, boolean forbidden,
