@@ -1,318 +1,212 @@
 # Stack Research
 
-**Domain:** Java 17 mail library (JDK-only HTTP/JWT, Jackson only) with a Microsoft Graph transport, plus a picocli sample CLI; published to Maven Central
-**Researched:** 2026-11-21
-**Confidence:** HIGH (every version read from repo1.maven.org metadata; the build, test, release and crypto recipes below were executed in a throwaway project, not just read from docs)
+**Domain:** Built-in Amazon SES v2 transport with hand-written AWS Signature Version 4 (milestone v0.3.0)
+**Researched:** 2026-11-30
+**Confidence:** HIGH (endpoint, path, signing name, headers, JSON shape, error list, test vectors all checked against AWS pages or AWS's own service model; the few unverified points are listed under "Open items")
 
-The stack is fixed by spec.md section 3. This file makes it concrete: exact versions, exact POM wiring, and the places where the spec's assumptions did not survive contact with the tooling (section "Findings That Change the Plan" is the part the roadmap must not skip).
+This file covers only what v0.3.0 adds. The v0.1.0/v0.2.0 stack (Java 17, Maven 3.10.1 wrapper, Jackson 2.23.0, JUnit 6.1.3, AssertJ 3.27.7, WireMock 3.13.2, picocli 4.7.7 and the build plugins) is unchanged; see `.claude/CLAUDE.md` and git history for the previous version of this file.
+
+## Verdict
+
+**No new runtime dependency, no new test dependency, no new build plugin, no version bump.** Everything SES needs is already in the JDK 17 or in Jackson:
+
+| Need | Already available as |
+|------|----------------------|
+| HTTPS POST | `java.net.http.HttpClient` (as in `GraphTransport`) |
+| JSON body, base64 of attachment bytes | Jackson databind 2.23.0 (a `byte[]` property is written as base64 by default) |
+| HMAC-SHA256 (signing key chain, signature) | `javax.crypto.Mac.getInstance("HmacSHA256")` |
+| SHA-256 (payload hash, canonical-request hash) | `java.security.MessageDigest.getInstance("SHA-256")` |
+| Lowercase hex | `java.util.HexFormat.of().formatHex(bytes)` (JDK 17+, and the library is `--release 17`) |
+| `yyyyMMdd'T'HHmmss'Z'` timestamp and `yyyyMMdd` date | `java.time.format.DateTimeFormatter` with `ZoneOffset.UTC` |
+| Logging | `System.Logger` |
+
+Both `HmacSHA256` and `SHA-256` are algorithms every Java SE implementation must provide, so there is no provider-availability risk on Temurin 17.
+
+## Verified SES v2 request facts
+
+| Item | Value | Source | Confidence |
+|------|-------|--------|------------|
+| Endpoint host | `email.{region}.amazonaws.com` for every region in the table (incl. `us-gov-east-1`, `us-gov-west-1`) | [SES endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/ses.html) | HIGH |
+| Other host forms, reachable only through a base-URL override | FIPS: `email-fips.{region}.amazonaws.com` (us-east-1/2, us-west-1/2, ca-central-1, ca-west-1, GovCloud); dual-stack: `email.{region}.api.aws`. No China regions are listed. | same page | HIGH |
+| Method and path | `POST /v2/email/outbound-emails`, no query string | [SendEmail](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) | HIGH |
+| Request content type | `Content-type: application/json` (restJson1 default is `application/json`) | SendEmail page; [restJson1 protocol](https://smithy.io/2.0/aws/protocols/aws-restjson1-protocol.html) | HIGH |
+| Signing service name (credential scope) | `ses` (not `sesv2`, not `email`); endpoint prefix is `email`, which is a different thing. Signature version `v4`. | `signingName` in AWS's own service models: [botocore sesv2](https://github.com/boto/botocore/blob/develop/botocore/data/sesv2/2019-09-27/service-2.json) and [aws-sdk-java-v2 sesv2](https://github.com/aws/aws-sdk-java-v2/blob/master/services/sesv2/src/main/resources/codegen-resources/service-2.json) agree; I read both. The SES v2 docs pages do not state it. | HIGH (two AWS-owned models; not a docs.aws.amazon.com page) |
+| Region in credential scope | The region code, e.g. `us-east-1` (lowercase) | [Create a signed AWS API request](https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html) | HIGH |
+| `x-amz-content-sha256` | **Not needed.** AWS says it "is required for Amazon S3 AWS requests". SES is not S3. Do not send it. | same page | HIGH |
+| Headers that must be signed | `host`; `content-type` ("If the `Content-Type` header is present in the request, you must add it"); `x-amz-date`; and `x-amz-security-token` when a session token is used ("You must add this header in the list of CanonicalHeaders") | same page | HIGH |
+| Response on success | HTTP 200, JSON `{"MessageId": "..."}` | SendEmail page | HIGH |
+| Error type location | header `X-Amzn-Errortype` (value may be `Name:url` or `ns#Name`: cut at the first `:`, then after the first `#`), or body `__type`/`code`; free-text in body `message` | restJson1 protocol page; the `message` field name is from SDK behaviour, not that page | HIGH (header) / MEDIUM (`message`) |
+
+### Canonical request for the SES call (what the signer must produce)
+
+```
+POST
+/v2/email/outbound-emails
+<empty line: no query string>
+content-type:application/json
+host:email.us-east-1.amazonaws.com
+x-amz-date:20150830T123600Z
+x-amz-security-token:<token>          <- only when a session token is given
+
+content-type;host;x-amz-date;x-amz-security-token
+<lowercase hex SHA-256 of the exact body bytes>
+```
+
+- Credential scope is `YYYYMMDD/{region}/ses/aws4_request`; algorithm string is `AWS4-HMAC-SHA256`; header names are lowercase and sorted alphabetically.
+- Authorization header: `AWS4-HMAC-SHA256 Credential={accessKeyId}/{scope}, SignedHeaders={list}, Signature={hex}`.
+- Request headers to set on the `HttpRequest`: `Content-Type`, `X-Amz-Date`, `Authorization`, and `X-Amz-Security-Token` when present. Never `Host` (see integration trap 1).
+- The path has only unreserved characters and `/`, and there is no query, so the general URI-encoding rules (the AWS page recommends writing your own `UriEncode`) are not needed. Hard-code the path and the empty query and say so in a comment; this is the Rule 0 saving.
 
 ## Recommended Stack
 
 ### Core Technologies
 
-| Technology | Version | Purpose | Why Recommended | Confidence |
-|------------|---------|---------|-----------------|------------|
-| Java (language level) | 17 via `maven.compiler.release=17` | Records, `java.net.http`, `System.Logger` | `--release 17` makes javac reject post-17 APIs even when building on JDK 21 (this machine has only JDK 21). CI must run on 17 to catch runtime differences. | HIGH |
-| Apache Maven (via wrapper) | 3.10.1 (pin in `maven-wrapper.properties`); 3.9.16 also passes | Build | maven.apache.org lists 3.10.1 as current/recommended, 3.9.16 as previous stable, 4.0.0-rc-7 as "NOT safe for production". Full build and release bundle verified on both 3.10.1 and 3.9.16. **Never Maven 4:** the Central publishing plugin documents "Publishing doesn't work when using Maven 4.x.x". | HIGH |
-| Maven Wrapper | wrapper plugin 3.3.4, type `only-script` (default) | Reproducible Maven bootstrap | Produces `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` and no jar, so the `*.jar` rule in `.gitignore` is irrelevant (verified: `git check-ignore` matches none of the three). | HIGH |
-| jackson-databind (via jackson-bom) | 2.23.0 | JSON for Graph body, token response, JWT parts, sample journal | Latest stable 2.x (released 2026-11-08). Import `jackson-bom` 2.23.0 in the parent and declare only `jackson-databind` in the library. Runtime tree is exactly databind 2.23.0 + jackson-core 2.23.0 + jackson-annotations 2.23 (annotations drop the patch number since 2.20; this is normal). Baseline JDK 8, fine on 17. | HIGH |
-| picocli | 4.7.7 | Sample CLI only | Latest and only recent stable (Apr 2025); no 5.x exists. Works by reflection at runtime, no annotation processor needed. `picocli-codegen` is only for GraalVM, skip it. | HIGH |
+None added. The SES transport is new code in package `de.morisoft.morimail.ses` using only the JDK and Jackson, registered as one line in the built-in list, as the spec (section 2) requires.
 
-### Test Dependencies (all `test` scope)
+| Technology | Version | Purpose | Why Recommended |
+|------------|---------|---------|-----------------|
+| JDK crypto and `java.net.http` | Java 17 (`--release 17`) | SigV4 and the HTTP call | Spec section 2 and Rule 0 forbid a vendor SDK "for something that is a REST call". The SigV4 algorithm is about 60 lines (canonical request, string to sign, four-step HMAC key chain, signature). AWS documents it fully for people who do not use the SDK. |
+| Jackson databind | 2.23.0 (unchanged) | Build the `SendEmail` JSON; base64 of attachments | Already the only runtime dependency. Build the body as a `Map`/`ObjectNode` or small records; `byte[]` values serialise as base64, which is what SES requires ("It needs to be base64-encoded if you are accessing Amazon SES directly through the HTTPS interface", [Attachment](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Attachment.html)). |
 
-| Library | Version | Purpose | Why | Confidence |
-|---------|---------|---------|-----|------------|
-| JUnit Jupiter via `junit-bom` | 6.1.3 | Test engine | Latest stable (2026-08-07). The spec says "JUnit 5"; the current line is **JUnit 6**, which has a Java 17 baseline and the same `org.junit.jupiter` coordinates and `@Test`/`@Tag` API. Depend on the single aggregator `org.junit.jupiter:junit-jupiter`; Surefire 3.6.1 auto-detects the platform provider. Verified end to end. 6.2.0-M1 is a milestone, do not use. | HIGH |
-| AssertJ (`assertj-core`) | 3.27.7 | Assertions | Latest stable 3.x (Jan 2026). 4.0.0-M1 is only a milestone. | HIGH |
-| WireMock: `org.wiremock:wiremock` | 3.13.2 | Fake Graph and token endpoints | Use the plain `org.wiremock:wiremock` artifact (not `wiremock-standalone`). Works with JUnit 6 via `@WireMockTest` (`com.github.tomakehurst.wiremock.junit5`) and parameter injection of `WireMockRuntimeInfo`. Brings Jetty 11.0.26 (Java 11+ baseline, fine on 17) and aligns its Jackson to our BOM (2.23.0 ran cleanly). Latest stable is 3.13.2 (2025-11-14); the 4.0.0-beta.N line (beta.44 on 2026-11-17) is not stable. | HIGH |
+### Supporting Libraries
 
-Notes from the executed test:
-- JDK `HttpClient.newHttpClient()` (default HTTP/2 preference) against WireMock over cleartext falls back to HTTP/1.1 and a POST with JSON body, header `Retry-After` and a 429 status all arrive intact. No need to force `Version.HTTP_1_1` in transport code or tests.
-- WireMock prints three `SLF4J(W): No SLF4J providers` lines per test JVM. Harmless noise. Do not add `slf4j-nop` unless the owner approves a test dependency (Rule 0: ask before adding).
-
-### Build Plugins (pin ALL in `pluginManagement`; every version below ran in the smoke build)
-
-| Plugin | Version | Used for | Notes |
-|--------|---------|----------|-------|
-| maven-compiler-plugin | 3.16.0 | compile | 4.0.0-beta-5 exists, not stable. Config is just `maven.compiler.release=17`. |
-| maven-surefire-plugin | 3.6.1 | all tests incl. WireMock and the `live` test | No config block needed; uses `groups`/`excludedGroups` properties (see recipe). |
-| maven-failsafe-plugin | **not used** (3.6.1 would be current) | - | WireMock runs in-process and is fast; there are no integration tests in the spec. Adding failsafe is extra moving parts for nothing. |
-| maven-jar-plugin | 3.5.1 | main jar, `test-jar` goal, `Automatic-Module-Name` | 4.0.0-beta-2 exists, not stable. |
-| maven-source-plugin | 3.4.0 | `-sources.jar` (goal `jar-no-fork`) | 4.0.0-beta-1 exists, not stable. Release profile only. |
-| maven-javadoc-plugin | 3.12.0 | `-javadoc.jar` (goal `jar`) | Release profile only. |
-| maven-gpg-plugin | 3.2.8 | signing (goal `sign`, phase `verify`) | Release profile only. `gpg.passphrase` is deprecated by the plugin itself; rely on gpg-agent. |
-| central-publishing-maven-plugin (`org.sonatype.central`) | 0.12.0 (2026-10-13) | Bundle and upload to Central Portal | `<extensions>true</extensions>`, server id `central`. Release profile only. |
-| maven-resources-plugin | 3.5.0 | resources | Pin so Maven 3.10.1 defaults cannot drift. |
-| maven-clean-plugin | 3.5.0 | clean | Same. |
-| maven-install-plugin | 3.2.0 | install | Same. |
-| maven-deploy-plugin | 3.2.0 | deploy | Same (the Central extension replaces it in the release profile). |
-| maven-dependency-plugin | 3.11.0 | sample only: `copy-dependencies` to `target/lib` | Optional; see "Running the sample". |
-| maven-enforcer-plugin | 3.7.0 | not used | Would only add a Maven-version rule that the wrapper already guarantees. |
+None.
 
 ### Development Tools
 
 | Tool | Purpose | Notes |
 |------|---------|-------|
-| `mvnw` (only-script) | Run Maven on CI and locally | Needs `curl` or `wget` (or PowerShell on Windows) at first run to download Maven; GitHub runners have them. Needs a POSIX shell. Commit with the exec bit: `git add --chmod=+x mvnw`. |
-| `.gitattributes` | Keep `mvnw` working on Windows checkouts | Add `mvnw text eol=lf` and `*.cmd text eol=crlf`. A CRLF `mvnw` fails with `/bin/sh^M`. |
-| GitHub Actions | CI | `actions/checkout` v7.0.1 and `actions/setup-java` v6.3.0 are the current releases (GitHub API, 2026-11-21). Use `distribution: temurin`, `java-version: 17`, `cache: maven`, then `./mvnw -B -ntp verify`. No secrets. |
-| keytool + openssl | Generate the throwaway test PKCS12 and cross-check signatures | See PKCS12 recipe. |
+| WireMock 3.13.2 (existing) | Fake SES endpoint for transport and sample tests | Point the transport at `http://localhost:{port}` through a base-URL option (same rule as Graph: https, http only for localhost). Match the request with `equalToJson` on the body and a regex on `Authorization`. |
+| JUnit 6.1.3 + AssertJ 3.27.7 (existing) | Signer unit tests with AWS vectors | See next section. |
+| `python3` (stdlib only) or `openssl` on the dev box | Optional one-off cross-check of a new golden value | Not part of the build. I used it to recompute the AWS vectors below. |
 
-## Findings That Change the Plan
+## Offline signer validation: use AWS's published SigV4 test suite vectors
 
-These were found by building and running, not by reading. Each needs a roadmap or spec decision.
+**Yes, add them as test data, not as a dependency.** Three vectors from the AWS Signature Version 4 test suite cover exactly the signer's code paths, and they run inside plain JUnit with no network. They are the only independent oracle available offline; without them a WireMock test would only prove that the signer agrees with itself.
 
-1. **Spec says the test keystore password is `test`; keytool refuses it.** `keytool` errors with "Keystore password must be at least 6 characters" (same for key password). Options: (a) use a 6+ character password, e.g. `changeit` (recommended: documented once in the README sentence about the keystore, zero special tooling); (b) create the file with `openssl pkcs12 -export ... -passout pass:test` (works, and the JDK loads it, verified, but then it is no longer "created with keytool" as spec 10.1 says). Needs an owner decision recorded in PROJECT.md. Note that PROJECT.md "Security" names the password `test` as the permitted exception.
+Where the suite lives: AWS's own page is `docs.aws.amazon.com/general/latest/gr/signature-v4-test-suite.html`, and the Bazel README names it as the canonical home, but the page returned no content when fetched on 2026-11-30 (title only). I took the files from the Bazel mirror at tag 2.1.0 (`third_party/aws-sig-v4-test-suite/`, Apache License 2.0, NOTICE "Copyright 2017 Amazon.com, Inc. or its affiliates"). **I then recomputed all three signatures independently in Python** (HMAC chain written from the AWS page, not from the suite) and they match exactly. A negative control with the other spelling of the example secret (`/` instead of `+`) fails, so the check is real.
 
-2. **The test-jar would be published to Central.** The Central plugin replaces the deploy plugin and stages every attached artifact. With a plain `test-jar` execution the bundle contained `morimail-0.1.0-tests.jar` plus its signature. Spec 13.2 says the test-jar is not published. Fix verified: in the `morimail` module, a `release` profile overriding the `test-jar` execution with `<attach>false</attach>`. The sample still resolves the test-jar in the reactor afterwards (verified on 3.9.16 and 3.10.1, with `verify` and `-Prelease verify`). In the default build the test-jar stays attached (so `mvn install` then `-pl morimail-sample-serial` works).
-   - **Correction (2026-11-21, Phase 1 plan check, see D-20 in `.planning/phases/01-library-core/01-CONTEXT.md`):** the claim that the sample still resolves the test-jar under `-Prelease verify` did not reproduce. A full-reactor `-Prelease` build with `attach=false` fails with "Could not find artifact ...:jar:tests" on Maven 3.10.1 and 3.9.16, with and without `clean`, and even with the sample's tests skipped. A test-jar installed earlier in the local repository would explain the earlier pass. Release builds are scoped to `-pl morimail -am`.
+Common inputs for all three: access key `AKIDEXAMPLE`; secret `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY` (note the `+`; this is AWS's published example key, not a real credential); region `us-east-1`; service `service`; time `20150830T123600Z`; host `example.amazonaws.com`; path `/`; empty query.
 
-3. **`maven.deploy.skip=true` does NOT keep the sample out of the Central bundle.** The sample (unsigned, no sources/Javadoc) was staged anyway, which would fail Central validation for the whole deployment. Fix verified: property `skipPublishing=true` in the sample POM (log line: "Skipping Central Release Publishing for artifact 'morimail-sample-serial'"). Keep `maven.deploy.skip` too; it is harmless.
+| Case | What it exercises | Hash of canonical request (line 4 of `.sts`) | Expected `Signature` |
+|------|-------------------|----------------------------------------------|----------------------|
+| `get-vanilla` | Base case: GET, empty body (SHA-256 of empty string `e3b0c442...b855`), headers `host;x-amz-date` | `bb579772317eb040ac9ed261061d46c1f17a8133879d6129b6e1c25292927e63` | `5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31` |
+| `post-x-www-form-urlencoded` | POST with `Content-Type` signed and a body (`Param1=value1`), headers `content-type;host;x-amz-date`. Closest shape to the SES call. | `42a5e5bb34198acb3e84da4f085bb7927f2bc277ca766e6d19c73c2154021281` | `ff11897932ad3f4e8b18135d722051e5ac45fc38421b1da7b9d196a0fe09473a` |
+| `post-sts-token/post-sts-header-before` | Session token signed as `x-amz-security-token`, headers `host;x-amz-date;x-amz-security-token` | `c237e1b440d4c63c32ca95b5b99481081cb7b13c7e40434868e71567c1a882f6` | `85d96828115b5dc0cfc3bd16ad9e210dd772bbebba041836c64533a82be05ead` |
 
-4. **`failOnWarnings` in the parent's release profile fails the sample's Javadoc** (warning: "use of default constructor, which does not provide a comment"). The sample is never published, so set `maven.source.skip`, `maven.javadoc.skip` and `gpg.skip` to `true` in the sample POM. With those, `-Prelease verify` on the whole reactor produced zero WARNING lines.
+How to use them (design consequence for the signer, kept simple):
+- Make the signer one static method that takes everything as arguments: method, path, host (authority), optional content type, body bytes, access key, secret, optional session token, region, service name, and an `Instant`. Then the vectors run with `service`, `GET`, no content type, and `example.amazonaws.com`, while production passes `ses`, `POST`, `application/json` and the real host. No clock abstraction or interface is needed; passing the `Instant` is enough.
+- Copy the token literal for the third vector from the suite file's `.req` when writing the test (it is a long fake string in AWS's published data); the expected values above are what must come out.
+- Put the three expected signatures in the test with one comment naming the suite and its Apache-2.0 origin. Do not vendor the whole suite (about 30 directories; the rest tests query-string sorting, UTF-8 and path normalisation that this signer deliberately does not implement).
+- The other suite cases with `.sts`/`.authz` that are **not** useful: `post-sts-header-after` (token added after signing, which is the "other services" variant; for SES sign the token, as the AWS page says), all `*query*`, `normalize-path`, `get-utf8`, `get-unreserved`.
+- Also add (cheap, offline): a WireMock test asserting `Authorization` matches `AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/\d{8}/us-east-1/ses/aws4_request, SignedHeaders=content-type;host;x-amz-date, Signature=[0-9a-f]{64}`, and that the token variant adds `x-amz-security-token` to `SignedHeaders`. The real end-to-end proof remains the owner-run `LiveSesTest`; no offline test can prove that SES accepts the signature.
 
-5. **The same doclint rule bites the library.** Every public class needs an explicit constructor or a class comment that covers it; a public class relying on the implicit default constructor breaks a release build once `doclint=all` + `failOnWarnings=true` is on. Records and interfaces are unaffected. Put the Javadoc rule in CLAUDE.md and turn the release profile on in CI-free local checks early (from the first library phase), not only in milestone 5.
+## Integration traps found while researching
 
-6. **The Central plugin treats `-SNAPSHOT` versions as snapshot publishing** (separate path, off by default for the namespace). The owner must release from a non-SNAPSHOT version (`0.1.0`). Release rehearsal without sending anything: `-DskipUpload=true` (verified property name) writes `target/central-publishing/central-bundle.zip`.
+1. **`Host` is signed but cannot be set.** The JDK `HttpClient` rejects a manually set `Host` header (`IllegalArgumentException: restricted header name: "Host"`, tested on JDK 21) and sends `Host: {host}` plus `:{port}` when the URI has a non-default port (tested: `Host: 127.0.0.1:44895`). So the signer must be given the same authority string the client will send: `uri.getHost()` plus `":" + uri.getPort()` only if the port is not -1. Against real AWS this is `email.us-east-1.amazonaws.com`; against WireMock it includes the port. Getting this wrong makes every WireMock signature test pass for the wrong reason or fail confusingly. Do not use `-Djdk.httpclient.allowRestrictedHeaders`.
+2. **Hash the exact bytes that are sent.** Serialise the body once to `byte[]` (`ObjectMapper.writeValueAsBytes`, UTF-8), hash that array, and send it with `BodyPublishers.ofByteArray`. Never serialise twice. The whole body is in memory anyway (SHA-256 needs it before the first byte is sent), up to roughly 53 MB of JSON for a 40 MB message, so hold the attachment `byte[]` only as long as needed.
+3. **Always set `Charset: "UTF-8"` on `Subject`, `Html` and `Text`.** AWS: "Because of the constraints of the SMTP protocol, Amazon SES uses 7-bit ASCII by default. If the text includes characters outside of the ASCII range, you have to specify a character set" ([Content](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Content.html)). Omitting it garbles umlauts, which this German-maintained library will hit immediately.
+4. **Recipient local parts must be 7-bit ASCII**; non-ASCII domains must be Punycode ([Destination](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Destination.html), SES does not support SMTPUTF8). That is a check for the transport's `validate`.
+5. **Attachment JSON fields** ([Attachment](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Attachment.html)): `FileName` (required, max 255), `RawContent` (required, base64), `ContentType` (min 1, max 78), `ContentDisposition` (`ATTACHMENT` or `INLINE`), `ContentId` (min 1, max 78, "used for referencing attachments with INLINE disposition in HTML content"), `ContentTransferEncoding` (`BASE64` | `QUOTED_PRINTABLE` | `SEVEN_BIT`), `ContentDescription` (max 1000). Set `ContentType` explicitly from the core's existing type tables; whether SES sniffs a missing one is not documented. Whether `ContentId` is wrapped in `<>` by SES or must be given bare is **not documented**; test it live (compare with the Graph finding that a bare id worked).
+6. **Limits** ([SES quotas](https://docs.aws.amazon.com/ses/latest/dg/quotas.html)): 40 MB per message "after base64 encoding" for the v2 API (10 MB for v1); 50 recipients per message counting To, CC and BCC together; 500 MIME parts; sandbox accounts 200 mails per 24 hours and 1 per second, and can only send to verified recipients. The table does not say whether "MB" is 10^6 or 2^20 bytes (Graph's turned out to be binary MiB, confirmed live), so pick the safe reading (decimal 40,000,000) until the live test says otherwise. Messages over 10 MB are bandwidth-throttled. Unsupported attachment extensions exist ([list](https://docs.aws.amazon.com/ses/latest/dg/mime-types.html)); that page was not retrievable, so the extension list is **unverified**.
+7. **Error classification must read the error type, not just the status.** The documented v2 `SendEmail` errors ([SendEmail](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html), [common errors](https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html)):
 
-7. **JUnit is 6.x, not 5.** Called out so nobody "fixes" the version back to 5.x. See table above.
+   | Error type | HTTP | Suggested category (for the error-mapping phase, owner can correct) |
+   |------------|------|---------------------------------------------------------------------|
+   | `TooManyRequestsException` | 429 | transient |
+   | `ThrottlingException` | **400** | transient (a status-only mapping would wrongly call it permanent) |
+   | `InternalFailure` 500, `ServiceUnavailable` 503, `RequestTimeoutException` 408, `RequestAbortedException` 400, network errors | as listed | transient |
+   | `UnrecognizedClientException` (bad access key ID), `IncompleteSignature`, `ExpiredTokenException`, `AccessDeniedException`, `NotAuthorized`, `OptInRequired`, and `SignatureDoesNotMatch`/`InvalidSignatureException` (named on the [SigV4 troubleshooting page](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-troubleshooting.html) as 403) | 403 / 401 | auth-required |
+   | `SendingPausedException`, `AccountSuspendedException` | 400 | whole-account problem; auth-required or its own category, decide in discussion |
+   | `MessageRejected`, `MailFromDomainNotVerifiedException`, `BadRequestException`, `ValidationError`, `LimitExceededException`, `RequestEntityTooLargeException` (413), `NotFoundException` (404) | 400/404/413 | permanent; `MessageRejected` for an unverified from-identity is the natural `SenderRejectedException` |
 
-8. **Jackson 2.x vs 3.x is a decision, not an accident.** Jackson 3.3.0 (`tools.jackson.core:jackson-databind`, package `tools.jackson.*`, JDK 17 baseline) is out. This file recommends **2.23.0** because the spec says "Jackson databind" with `com.fasterxml` conventions, WireMock 3.13.x and most downstream consumers are still on 2.x, and 2.x is actively released (2.23.0 on 2026-11-08). Jackson 3 is a package-level migration (different groupId and imports); if the owner prefers it, decide before any code is written. Confidence that 2.23.0 is the right call for 0.1.0: MEDIUM-HIGH.
+   Free text in `message` for `MessageRejected` can name identities or addresses (seen with SES in general; **not verified for v2 in this research**). Follow the Graph decision (G-03-2): drop the free-text message and report status, error type and request id only. Whether SES sends `Retry-After` on 429 is not documented; treat it as absent and leave `retryAfter` null.
+8. **Clock skew.** AWS requires the signature time to be within about 5 minutes of AWS time (error text `Signature expired: ... is now earlier than ...`, listed on the troubleshooting page). The 5-minute number came from a search summary of AWS docs, not read on a page in this session: MEDIUM. Implication: take the time from `Instant.now()` for every attempt (never cache a signed request or a signature across retries); the sample's transient retry re-signs automatically because it calls `send` again.
+9. **HTTP/2.** The JDK client offers HTTP/2 by default (ALPN over TLS, `h2c` upgrade on cleartext, as seen against a raw socket). AWS says "Not all services support HTTP/2 requests" and that for HTTP/2 you can use `:authority` or `Host`. ALPN falls back to HTTP/1.1 if the endpoint does not speak h2, and the JDK derives `:authority` from the same URI, so the signed `host` value stays correct. Leave the default, as Graph does. If the owner's live test shows a signature mismatch only over HTTP/2 (unverified, not expected), the fix is one line: `.version(HttpClient.Version.HTTP_1_1)` on the request.
+10. **Region input is part of the host name.** Validate the `region` option against `[a-z0-9-]+` before building `https://email.{region}.amazonaws.com`; otherwise a value like `x.example.org/` would redirect the signed request to another host. A `baseUrl` option (mirroring Graph's) is needed anyway for WireMock, FIPS and dual-stack hosts, and China; in that case the credential-scope region still comes from the `region` option, not from the host. FIPS signing with the same region and service `ses` is standard AWS practice but not verified on a page here.
 
-## Recipes (all verified by execution unless marked)
-
-### Parent POM skeleton (property and BOM wiring)
-
-```xml
-<properties>
-  <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-  <maven.compiler.release>17</maven.compiler.release>
-  <project.build.outputTimestamp>2026-11-21T00:00:00Z</project.build.outputTimestamp>
-  <jackson.version>2.23.0</jackson.version>
-  <junit.version>6.1.3</junit.version>
-  <assertj.version>3.27.7</assertj.version>
-  <wiremock.version>3.13.2</wiremock.version>
-  <picocli.version>4.7.7</picocli.version>
-  <!-- live-test switch -->
-  <excludedGroups>live</excludedGroups>
-  <groups></groups>
-</properties>
-
-<dependencyManagement>
-  <dependencies>
-    <dependency><groupId>com.fasterxml.jackson</groupId><artifactId>jackson-bom</artifactId>
-      <version>${jackson.version}</version><type>pom</type><scope>import</scope></dependency>
-    <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId>
-      <version>${junit.version}</version><type>pom</type><scope>import</scope></dependency>
-    <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><version>${assertj.version}</version></dependency>
-    <dependency><groupId>org.wiremock</groupId><artifactId>wiremock</artifactId><version>${wiremock.version}</version></dependency>
-    <dependency><groupId>info.picocli</groupId><artifactId>picocli</artifactId><version>${picocli.version}</version></dependency>
-    <dependency><groupId>de.morisoft</groupId><artifactId>morimail</artifactId><version>${project.version}</version></dependency>
-    <dependency><groupId>de.morisoft</groupId><artifactId>morimail</artifactId><version>${project.version}</version><type>test-jar</type></dependency>
-  </dependencies>
-</dependencyManagement>
-```
-
-`project.build.outputTimestamp` (reproducible jars) produced no warnings. Required POM metadata per Central (name, description, url, licenses, developers, scm with connection, developerConnection and url) goes in the parent; the child inherits it. Verified list from central.sonatype.org/publish/requirements.
-
-`morimail/pom.xml` extra: `maven-jar-plugin` with `<archive><manifestEntries><Automatic-Module-Name>de.morisoft.morimail</Automatic-Module-Name></manifestEntries></archive>` (one line, gives consumers a stable module name without a `module-info`; optional, recommended) and the `test-jar` execution (id `test-jar`, goal `test-jar`).
-
-### Excluding the `live` test by default, `-Plive` to run it
-
-Surefire reads the user properties `groups` and `excludedGroups`, so no Surefire `<configuration>` is needed. Default properties are in the skeleton above; the profile flips them:
-
-```xml
-<profile>
-  <id>live</id>
-  <properties>
-    <excludedGroups></excludedGroups>
-    <groups>live</groups>
-  </properties>
-</profile>
-```
-
-Test class: `@Tag("live")`. Verified: default `mvn verify` ran 2 tests and printed nothing from the live test; `-Plive` ran only the live test (1 test) and the sample module reported "Tests run: 0" without failing. `-Plive` runs ONLY live tests (intended: the owner does not need the whole suite again). The live test lives in the library module, read config from environment variables, and must skip itself with `Assumptions.assumeTrue(...)` when they are absent so an accidental `-Plive` without config does not look like a failure.
-
-### Publishing a test-jar and consuming it in the sample
-
-- Library: `maven-jar-plugin` execution `test-jar` (goal `test-jar`). `RecordingTransport`, its `TransportProvider`, and `src/test/resources/META-INF/services/de.morisoft.morimail.TransportProvider` all land in `morimail-<v>-tests.jar`.
-- Sample: `de.morisoft:morimail` `<type>test-jar</type>` `<scope>test</scope>` (version from dependencyManagement). Verified: `ServiceLoader.load(TransportProvider.class)` in the sample's test finds the id `recording` from the test-jar.
-- Works with `mvn verify`, `mvn test` (reactor falls back to `target/test-classes`), and `mvn -Prelease verify` with `attach=false`.
-  - **Correction (2026-11-21, see D-20 in `.planning/phases/01-library-core/01-CONTEXT.md`):** the `-Prelease verify` part does not hold for a full reactor; scope release builds to `-pl morimail -am` (finding 2 above).
-- Not published: see Finding 2. Spec 10.1 wording "published as a test-jar" should be read as "built and shared inside the reactor".
-
-### Release profile (in the parent POM, verified end to end)
-
-```xml
-<profile>
-  <id>release</id>
-  <build>
-    <plugins>
-      <plugin>
-        <artifactId>maven-source-plugin</artifactId>
-        <executions><execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
-      </plugin>
-      <plugin>
-        <artifactId>maven-javadoc-plugin</artifactId>
-        <configuration><doclint>all</doclint><failOnWarnings>true</failOnWarnings></configuration>
-        <executions><execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
-      </plugin>
-      <plugin>
-        <artifactId>maven-gpg-plugin</artifactId>
-        <executions><execution><id>sign-artifacts</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
-      </plugin>
-      <plugin>
-        <groupId>org.sonatype.central</groupId>
-        <artifactId>central-publishing-maven-plugin</artifactId>
-        <extensions>true</extensions>
-        <configuration><publishingServerId>central</publishingServerId></configuration>
-      </plugin>
-    </plugins>
-  </build>
-</profile>
-```
-
-Do not set `autoPublish` (default false, `waitUntil` default `validated`): the owner reviews the validated deployment in the Portal and clicks Publish, because a Central release is permanent. Parent POM (`packaging pom`) needs no sources or Javadoc; the plugins no-op on it (verified).
-
-Sample POM properties: `maven.deploy.skip`, `maven.source.skip`, `maven.javadoc.skip`, `gpg.skip`, `skipPublishing` all `true`. Library POM: the `release` profile overriding the test-jar execution with `<attach>false</attach>`.
-
-Verified results: `-Prelease verify -Dgpg.skip` over the 3-module reactor: BUILD SUCCESS, no WARNING lines, on 3.9.16 and 3.10.1. `-Prelease deploy -DskipUpload=true` with a throwaway key: bundle contained exactly `morimail-parent` pom and `morimail` (jar, sources, javadoc, pom), each with `.asc`, `.md5`, `.sha1`, `.sha256`, `.sha512`; all 5 signatures verified by `gpg --verify`. The plugin generates all four checksums itself; Central requires `.md5` and `.sha1`.
-
-Owner-only release steps (from the Sonatype pages; do not run from Claude):
-1. Verify namespace `de.morisoft` in the Central Portal by DNS TXT record on `morisoft.de` (the check is on the exact base domain; do not request verification before the record exists because NXDOMAIN is cached; Sonatype says it usually takes minutes).
-2. Create a Portal user token at https://central.sonatype.com/usertoken and put it in `~/.m2/settings.xml` as `<server><id>central</id><username>...</username><password>...</password></server>`. The token page itself shows no XML; the `central` id comes from the plugin page and must equal `publishingServerId`.
-3. Create the GPG key with the maintainer identity and publish the public key to a keyserver Central supports: `keyserver.ubuntu.com`, `keys.openpgp.org` or `pgp.mit.edu`.
-4. Set version `0.1.0` in the three POMs (no SNAPSHOT), commit.
-5. Rehearse: `./mvnw -Prelease clean deploy -DskipUpload=true`, inspect `target/central-publishing/central-bundle.zip`.
-6. Release: `./mvnw -Prelease clean deploy`, then publish in the Portal UI.
-
-### RSASSA-PSS (PS256) on the JDK
-
-```java
-PSSParameterSpec pss = new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32,
-        PSSParameterSpec.TRAILER_FIELD_BC);
-Signature s = Signature.getInstance("RSASSA-PSS");
-s.setParameter(pss);          // before initSign
-s.initSign(privateKey);       // a plain "RSA" key from PKCS12 is accepted
-s.update(signingInput.getBytes(StandardCharsets.US_ASCII));
-byte[] sig = s.sign();        // 256 bytes for a 2048-bit key; base64url without padding for the JWT
-```
-
-- Signing input is `base64url(header) + "." + base64url(claims)`, ASCII bytes.
-- `x5t#S256` = `Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()))`.
-- Verified on JDK 21 with `--release 17`: round trip with `cert.getPublicKey()` passes, and **OpenSSL independently verifies the signature** with `rsa_padding_mode:pss`, `rsa_pss_saltlen:32`, `rsa_mgf1_md:sha256`. A negative control (salt length 20) fails, so the test is real. Use the same OpenSSL check once by hand to prove interop with the RFC 7518 PS256 definition.
-- Runtime behaviour on a real JDK 17 was not testable here (only 21 installed). The API exists since JDK 11, so risk is low, and CI on Java 17 is the proof. Confidence: HIGH on API, MEDIUM-HIGH on identical runtime behaviour.
-- The spec's unit test (decode JWT, verify with the cert public key) is exactly this round trip; add header/claim assertions with Jackson.
-
-### PKCS12 loading on Java 17
-
-```java
-KeyStore ks = KeyStore.getInstance("PKCS12");
-try (InputStream in = Files.newInputStream(path)) { ks.load(in, password); }
-String alias = Collections.list(ks.aliases()).stream().filter(a -> ks.isKeyEntry(a)).findFirst().orElseThrow(...);
-PrivateKey key = (PrivateKey) ks.getKey(alias, password);          // key password = store password
-X509Certificate cert = (X509Certificate) ks.getCertificate(alias);
-```
-
-(`isKeyEntry` throws a checked `KeyStoreException`; wrap it in the lambda or use a loop.) `key.getAlgorithm()` is `RSA` and works with RSASSA-PSS as shown. Pick the first key entry rather than hard-coding an alias, so files from keytool, openssl and Windows tools all work. `KeyStore.getInstance(File, char[])` (JDK 9+) also works if a Path/File is at hand.
-
-Creating the checked-in test keystore (verified commands):
+## Installation
 
 ```bash
-keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -storetype PKCS12 \
-  -keystore morimail/src/test/resources/test-keystore-throwaway.p12 \
-  -storepass changeit -dname "CN=morimail-test, O=example" -validity 36500
+# Nothing to add. No pom.xml change is required for dependencies or plugins.
+# Verify after implementing, offline, as for every unit of work:
+./mvnw -B -ntp verify
+# and, before the owner releases:
+./mvnw -B -ntp -Prelease verify -Dgpg.skip -pl morimail,morimail-html -am
 ```
-
-- Password must be 6+ characters (Finding 1).
-- **Compatibility trap:** keytool from JDK 20 and later, and OpenSSL 3, write PKCS12 with PBES2/PBKDF2/AES-256 and a SHA-256 MAC. Reading that on an old JDK 17 patch level is MEDIUM confidence (not testable here). To remove the doubt, create the file with `keytool -J-Dkeystore.pkcs12.legacy ...`: verified output is RC2/3DES with a SHA-1 MAC, which every JDK reads, and JDK 21 loads it. Recommended for the checked-in file. CI on Java 17 will prove either way.
-- Use an obviously named file (`test-keystore-throwaway.p12`) as the spec wants, and the README sentence about it.
-
-### Maven wrapper (checked in)
-
-```bash
-mvn org.apache.maven.plugins:maven-wrapper-plugin:3.3.4:wrapper -Dmaven=3.10.1
-git add --chmod=+x mvnw && git add mvnw.cmd .mvn/wrapper/maven-wrapper.properties
-```
-
-Result (verified): `distributionType=only-script`, `distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.1/apache-maven-3.10.1-bin.zip`, `wrapperVersion=3.3.4`. No jar, no `.gitignore` change. Do NOT use `-Dtype=bin` (adds `maven-wrapper.jar`, the thing `.gitignore` would swallow) or `-Dtype=source`. `./mvnw` ran the full build, tests and release bundle in the smoke project.
-
-### Running the sample (optional, small)
-
-`morimail-sample-serial` needs a way to run outside Maven for the owner's end-to-end test. Verified approach with no shading: `maven-jar-plugin` manifest (`mainClass`, `addClasspath=true`, `classpathPrefix=lib/`) plus `maven-dependency-plugin:3.11.0` `copy-dependencies` (phase `package`, `includeScope=runtime`, output `target/lib`). Then `java -jar target/morimail-sample-serial-<v>.jar send ...` works (verified with a smoke command: exit 0, picocli parsed `--rate`). Avoid `maven-shade-plugin`: it would need `ServicesResourceTransformer` for the `ServiceLoader` files and adds nothing here.
 
 ## Alternatives Considered
 
 | Recommended | Alternative | When to Use Alternative |
 |-------------|-------------|-------------------------|
-| `org.wiremock:wiremock` 3.13.2 | `wiremock-standalone` 3.13.2 | Only if a Jackson or Jetty version clash ever appears on the test classpath. None did with Jackson 2.23.0. |
-| `org.wiremock:wiremock` 3.13.2 | WireMock 4.0.0-beta.N | When 4.0 goes stable (Jetty 12). Not now: 44 betas, no stable. |
-| JUnit 6.1.3 | JUnit 5.x | Only if a tool in the chain cannot run on JUnit 6. Nothing in this stack requires it. |
-| Jackson 2.23.0 | Jackson 3.3.0 (`tools.jackson`) | If the owner wants the newest major and accepts different imports. Decide before the first line of code. |
-| Maven 3.10.1 (wrapper) | Maven 3.9.16 | If 3.10.1 shows an issue in CI; 3.9.16 passed the same checks. |
-| Surefire with `groups`/`excludedGroups` properties | `@EnabledIfEnvironmentVariable` on the live test | Could be used in addition (self-skipping), but the spec asks for a tag and `-Plive`. |
-| `attach=false` in the release profile | Separate unpublished `morimail-testkit` module | If the test-jar workaround ever proves fragile. It would change the spec's layout, so not now. |
+| Hand-written SigV4 on the JDK, about 60 lines | AWS SDK for Java v2 `sesv2` + `software.amazon.awssdk:auth` | Only if the project ever accepts a vendor SDK. Owner decision for 0.3.0 is no; the spec's escape hatch is a separate `morimail-ses` artifact. The SDK would also add the credential chain, which is out of scope. |
+| Hand-written SigV4 | `software.amazon.awssdk:http-auth-aws` (signer only) | Same: a new runtime dependency. It pulls the SDK's utility jars, which breaks "Jackson only". |
+| SES v2 REST `SendEmail`, `Content.Simple` | `Content.Raw` (self-built MIME) | Only if a feature needs headers or structure Simple cannot express (custom headers beyond the `Headers` array, S/MIME, DKIM). Out of scope, and it would need a MIME writer. |
+| SES v2 REST | SES SMTP endpoint | Excluded by the owner; it needs Angus Mail and SMTP-only credentials. |
+| Three vectors from AWS's suite inline in the test | Whole suite vendored under `src/test/resources` | Only if the signer grows query-string or path-normalisation support. Not needed for a fixed path. |
 
 ## What NOT to Use
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| Maven 4 (any 4.0.0-rc) for releases | Central plugin documents it as broken | Wrapper pinned to 3.10.1 |
-| `-Dtype=bin` wrapper (with `maven-wrapper.jar`) | `.gitignore` excludes `*.jar`; extra binary in a public repo | `only-script` (default) |
-| `maven-shade-plugin` for the sample | Needs service-file merging; unnecessary | `lib/` directory with manifest classpath |
-| `maven-failsafe-plugin` | No integration tests exist; WireMock is in-process | Surefire only |
-| `wiremock-standalone` by default | Hides dependency versions; no clash to solve | `org.wiremock:wiremock` |
-| `maven-gpg-plugin` `gpg.passphrase` | Deprecated and leaks secrets | gpg-agent / pinentry on the owner's machine |
-| Hand-written checksums or bundle zips | The Central plugin generates md5, sha1, sha256, sha512 | Let the plugin do it |
-| Un-pinned plugin versions | Maven 3.10.x defaults differ from 3.9.x; builds drift | Pin all in `pluginManagement` |
-| `jackson-annotations` or `jackson-core` as separate dependencies | They arrive with databind and are managed by the BOM | Declare databind only |
-| `slf4j`, `logback`, `commons-*` in the library | Violates the dependency allowlist | `System.Logger` |
-| Any `autoPublish=true` on 0.1.0 | Release is permanent | Review in the Portal, then publish |
+| `x-amz-content-sha256` header | S3-only requirement; extra header, extra signed surface | Hash goes only into the canonical request |
+| `UNSIGNED-PAYLOAD` | S3 feature; the body is JSON and small enough to hash | Real SHA-256 of the body bytes |
+| Query-string (presigned) signing | Not applicable to a POST API call | `Authorization` header |
+| Signing the session token "after" the signature (`post-sts-header-after` style) | AWS: some services need it in the canonical headers; the page says "You must add this header in the list of CanonicalHeaders" | Sign `x-amz-security-token` |
+| A generic `Signer`/`Credentials`/`CredentialsProvider` interface | Rule 0: only two extension points; no second implementation exists | One package-private static method plus a small record or plain strings for key, secret, token |
+| `jdk.httpclient.allowRestrictedHeaders` | Global JVM flag to set `Host`; fragile in a library | Derive `host` from the request URI |
+| `java.util.Base64.getMimeEncoder()` for attachments | Adds line breaks; JSON needs plain base64 | Let Jackson write `byte[]`, or `Base64.getEncoder()` |
+| Parsing the region from `baseUrl` | Breaks for WireMock, FIPS, dual-stack hosts | Explicit `region` option |
+| Credential chain, instance roles, profiles | Owner decision: explicit keys only | `accessKeyId`, `secretKey`, optional `sessionToken` in the options map |
+| Logging the `Authorization` header, secret, session token or the request body | Project rule: never log secrets or full bodies | Log status and request id only |
+
+## Stack Patterns by Variant
+
+**If the account has a session token (temporary credentials):**
+- Add `x-amz-security-token` to the canonical headers, to `SignedHeaders`, and to the request headers.
+- Because the AWS page requires it in `CanonicalHeaders` when temporary credentials are used. Expired tokens come back as `ExpiredTokenException` (403): map to auth-required.
+
+**If the consumer needs FIPS, dual-stack or a China endpoint:**
+- Use the `baseUrl` override with the right `region`.
+- Because only `email.{region}.amazonaws.com` is derived by default, and the docs page lists no China endpoints.
 
 ## Version Compatibility
 
 | Package A | Compatible With | Notes |
 |-----------|-----------------|-------|
-| jackson-bom 2.23.0 | wiremock 3.13.2 | WireMock's own POM builds against an older Jackson 2.x; with our BOM on the test classpath it ran correctly. |
-| wiremock 3.13.2 (Jetty 11.0.26) | Java 17, JUnit 6.1.3 | Jetty 11 needs Java 11+. `@WireMockTest` works on Jupiter 6. |
-| junit-bom 6.1.3 | surefire 3.6.1 | Auto-detected `JUnitPlatformProvider`; no explicit launcher dependency needed. |
-| central-publishing-maven-plugin 0.12.0 | Maven 3.9.16 and 3.10.1 | Both verified. Maven 4.x documented as broken. |
-| maven-javadoc-plugin 3.12.0 | JDK 21 building `release 17` | Built both jars cleanly. |
-| `--release 17` on JDK 21 | JDK 17 runtime | API surface guaranteed; runtime behaviour of PSS and PKCS12 reading confirmed on 21 only. CI on 17 is the check. |
+| `java.util.HexFormat` | `maven.compiler.release=17` | API exists from Java 17; javac with `--release 17` accepts it. Do not use `HexFormat` APIs added after 17. |
+| `Mac` `HmacSHA256`, `MessageDigest` `SHA-256` | Temurin 17 in CI, JDK 21 locally | Mandatory algorithms in every Java SE implementation. |
+| WireMock 3.13.2 | JDK `HttpClient` with `Content-Type: application/json` POST | Same combination as the Graph tests; the JDK sends `Host: 127.0.0.1:{port}` and an `Upgrade: h2c` offer on cleartext, WireMock ignores the upgrade. |
+| Jackson 2.23.0 | `byte[]` to base64 | Default behaviour for `byte[]` properties; no module needed. |
 
-## Installation
+## Open items (unverified, for phase discussion or the live test)
 
-```bash
-# Wrapper (once, with any local Maven)
-mvn org.apache.maven.plugins:maven-wrapper-plugin:3.3.4:wrapper -Dmaven=3.10.1
-
-# Everyday
-./mvnw -B -ntp verify                 # offline-capable after first dependency download; no live test
-./mvnw -Plive verify                  # owner only: live test, env-configured
-./mvnw -Prelease verify -Dgpg.skip    # must pass without warnings
-```
-
-Library `morimail` dependencies: `com.fasterxml.jackson.core:jackson-databind` (compile); `junit-jupiter`, `assertj-core`, `wiremock` (test). Sample: `morimail`, `picocli` (compile); `morimail` test-jar, `junit-jupiter`, `assertj-core` (test).
-
-## Open Items for the Roadmap
-
-- Owner decision: keystore password (`test` is impossible with keytool, recommend `changeit` and legacy-format file) and Jackson 2 vs 3 (recommend 2.23.0).
-- Phase 1 (parent POM): include the release profile, sample skip properties and test-jar `attach=false` override from the start, and run `-Prelease verify -Dgpg.skip` in a local check, so milestone 5 is not the first time Javadoc strictness is hit.
-- The WireMock-based tests need an explicit check on JDK 17 in CI: PSS signing, PKCS12 loading of the throwaway file.
-- Re-check versions at implementation time per spec 3 (this file is dated 2026-11-21); the numbers here are a snapshot.
+- Whether SES v2 wants `ContentId` bare or in angle brackets for `INLINE` attachments (docs silent). Live test.
+- Whether "40 MB" is decimal or binary. Use the safe reading until live.
+- Whether `MessageRejected` text can contain addresses. Treated as yes by design (message dropped).
+- Content of the unsupported-attachment-extensions page (not retrievable here); do not hard-code a list from memory.
+- Exact HTTP/2 behaviour of the SES endpoint with the JDK client; expected fine.
+- 5-minute clock-skew figure (MEDIUM, from a search summary).
+- Whether a non-ASCII display name in `FromEmailAddress` needs RFC 2047 encoding (not documented on the pages read). Check before allowing display names with non-ASCII characters.
+- Spec section 2 said the SES hand-signed route "was not verified for this spec"; this research now verifies the call shape, endpoint, signing name and signing procedure, so section 6-style content for SES can be written from this file.
 
 ## Sources
 
-- repo1.maven.org `maven-metadata.xml` and POM/jar `Last-Modified` for: jackson-bom, jackson-databind (2.x and `tools.jackson` 3.x), picocli, junit-bom, assertj-core, org.wiremock:wiremock and wiremock-standalone, maven-compiler/surefire/failsafe/jar/source/javadoc/gpg/resources/clean/install/deploy/dependency/enforcer plugins, maven-wrapper and wrapper plugin, apache-maven, central-publishing-maven-plugin, versions-maven-plugin. HIGH (authoritative registry).
-- https://central.sonatype.org/publish/publish-portal-maven/ : plugin coordinates, 0.12.0, `publishingServerId`, `autoPublish` default false, `waitUntil`, `skipPublishing`, `excludeArtifacts`, "does not generate sources, Javadoc, signatures", Maven 4 known issue. HIGH (official).
-- https://central.sonatype.org/publish/requirements/ : required POM metadata, sources/javadoc jars, md5/sha1 required, `.asc` per file, no SNAPSHOT. HIGH (official).
-- https://central.sonatype.org/publish/requirements/gpg/ : supported keyservers. HIGH (official).
-- https://central.sonatype.org/register/namespace/ and https://central.sonatype.org/publish/generate-portal-token/ : namespace DNS verification and token creation. HIGH (official); settings.xml snippet is not on the token page.
-- https://maven.apache.org/tools/wrapper/ and https://maven.apache.org/download.cgi : wrapper types (`only-script` default) and Maven release lines. HIGH (official).
-- central-publishing-maven-plugin 0.12.0 jar and sources jar (`plugin.xml`, `PublishMojo`, `AbstractPublisherMojo`): goal `publish` on `deploy`, properties `skipUpload`, `skipPublishing`, `excludeArtifacts` (by artifactId only). HIGH (read from the artifact itself).
-- Executed smoke project (3-module reactor, wrapper on Maven 3.10.1, system Maven 3.9.16, JDK 21 with `--release 17`, throwaway GPG key, OpenSSL 3.5.5): default build, `-Plive`, `mvn test`, `-Prelease verify -Dgpg.skip`, `-Prelease deploy -DskipUpload=true` bundle contents and signature verification, PSS round trip and OpenSSL cross-check, PKCS12 variants, sample runnable jar. HIGH for what ran; JDK 17 runtime behaviour untested (JDK 21 only).
-- GitHub API releases for `actions/checkout` and `actions/setup-java`. MEDIUM (latest tags only, workflow not executed).
+- https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html (method, path, content type, body syntax, response, error list with status codes) - HIGH
+- https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Attachment.html, API_Content.html, API_Destination.html (field constraints, UTF-8 charset note, ASCII local part) - HIGH
+- https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html (common error types and HTTP statuses) - HIGH
+- https://docs.aws.amazon.com/general/latest/gr/ses.html (endpoint host table, FIPS and dual-stack forms) - HIGH
+- https://docs.aws.amazon.com/ses/latest/dg/quotas.html (40 MB v2 message size, 50 recipients, 500 MIME parts, throttling) - HIGH
+- https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html (sandbox restrictions) - HIGH
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html (canonical request, signed headers, session token rule, `x-amz-content-sha256` is S3-only, key derivation, Authorization format) - HIGH
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-signing-elements.html (timestamp format, HTTP/2 `:authority` or `Host`) - HIGH
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-troubleshooting.html (credential-scope and expiry error messages) - HIGH
+- https://smithy.io/2.0/aws/protocols/aws-restjson1-protocol.html (error type header and sanitisation, default content type) - HIGH
+- botocore `sesv2/2019-09-27/service-2.json` and aws-sdk-java-v2 `services/sesv2/.../service-2.json` (`signingName: ses`, `endpointPrefix: email`, restJson1, HTTP statuses of the SES exceptions) - HIGH for the model, but not a docs.aws.amazon.com page
+- AWS Signature Version 4 test suite, Bazel mirror tag 2.1.0 `third_party/aws-sig-v4-test-suite/` (Apache-2.0, Copyright 2017 Amazon.com), files `get-vanilla`, `post-x-www-form-urlencoded`, `post-sts-token/post-sts-header-before`; canonical AWS docs page unavailable on fetch - MEDIUM for provenance, HIGH for values (independently recomputed, all three signatures match)
+- Local experiments on JDK 21: `HttpClient` Host header behaviour (restricted, includes port) against a raw socket; Python-stdlib recomputation of the AWS vectors - HIGH for what ran
+- https://docs.aws.amazon.com/ses/latest/dg/mime-types.html and the signature-v4-test-suite docs page: fetched, no usable content - not used
 
 ---
-*Stack research for: Java 17 mail library with Microsoft Graph app-only transport, published to Maven Central*
-*Researched: 2026-11-21*
+*Stack research for: Amazon SES v2 transport with hand-written SigV4 (morimail v0.3.0)*
+*Researched: 2026-11-30*
