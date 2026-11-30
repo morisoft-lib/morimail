@@ -41,7 +41,8 @@ import java.util.regex.Pattern;
  * fixed after construction; one instance with its one {@link HttpClient} is safe for concurrent
  * use by several threads. Each send signs its own request with the current time and caches no
  * signature. The class writes no log record and has no {@code toString}, so the secret access key
- * cannot be printed by accident.
+ * cannot be printed by accident. A failure message carries the HTTP status, the cleaned error type and
+ * the request id only, never text from the answer (see {@code failure}).
  *
  * <p>The whole mail is one {@code Content.Simple} call, so SES builds the MIME message. The HTML and
  * the text body are both sent, as alternatives. Every attachment is a BASE64 part, and an attachment

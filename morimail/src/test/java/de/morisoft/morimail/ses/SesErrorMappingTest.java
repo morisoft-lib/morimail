@@ -2,6 +2,7 @@ package de.morisoft.morimail.ses;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
@@ -9,7 +10,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import de.morisoft.morimail.AuthRequiredException;
@@ -22,10 +25,13 @@ import de.morisoft.morimail.Mailer;
 import de.morisoft.morimail.PermanentMailException;
 import de.morisoft.morimail.SenderRejectedException;
 import de.morisoft.morimail.TransientMailException;
+import java.io.IOException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -36,6 +42,7 @@ class SesErrorMappingTest {
 
     private static final String KEY_ID = "AKIAIOSFODNN7EXAMPLE";
     private static final String SECRET = "test-secret";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String ZERO_ID = "00000000-0000-0000-0000-000000000000";
 
     private static MailTransport transport(WireMockRuntimeInfo wm) {
@@ -214,5 +221,109 @@ class SesErrorMappingTest {
 
         stubAnswer(untyped(503).withHeader("Retry-After", "12"));
         assertThat(((TransientMailException) sendFailure(wm)).retryAfter()).contains(Duration.ofSeconds(12));
+    }
+
+    @Test
+    void headerTypeIsSanitised(WireMockRuntimeInfo wm) {
+        stubAnswer(typed(400, "ThrottlingException:http://internal.example.com/coral/com.amazon.coral.validate/"));
+        Throwable colon = sendFailure(wm);
+
+        stubAnswer(typed(400, "aws.protocoltests.restjson#MessageRejected"));
+        Throwable hash = sendFailure(wm);
+
+        assertThat(colon).isExactlyInstanceOf(TransientMailException.class)
+                .hasMessage(message(400, "ThrottlingException"));
+        assertThat(hash).isExactlyInstanceOf(PermanentMailException.class)
+                .hasMessage(message(400, "MessageRejected"));
+    }
+
+    @Test
+    void unusableTypeOrRequestIdShowsDash(WireMockRuntimeInfo wm) {
+        stubAnswer(typed(400, "anna@example.org POST /v2"));
+        Throwable badType = sendFailure(wm);
+
+        stubAnswer(typed(400, "MessageRejected").withHeader("x-amzn-RequestId", "two words"));
+        Throwable spaceInId = sendFailure(wm);
+
+        stubAnswer(typed(400, "MessageRejected").withHeader("x-amzn-RequestId", "a".repeat(65)));
+        Throwable longId = sendFailure(wm);
+
+        assertThat(badType).isExactlyInstanceOf(PermanentMailException.class).hasMessage(message(400, "-"));
+        assertThat(spaceInId).hasMessage(message(400, "MessageRejected"));
+        assertThat(longId).hasMessage(message(400, "MessageRejected"));
+    }
+
+    @Test
+    void nonJsonBodiesFallBackToStatus(WireMockRuntimeInfo wm) {
+        stubAnswer(aResponse().withStatus(403));
+        Throwable empty = sendFailure(wm);
+
+        stubAnswer(aResponse().withStatus(502).withBody("<html><body>Bad Gateway</body></html>"));
+        Throwable html = sendFailure(wm);
+
+        stubAnswer(aResponse().withStatus(400).withBody("{"));
+        Throwable broken = sendFailure(wm);
+
+        assertThat(empty).isExactlyInstanceOf(AuthRequiredException.class)
+                .hasMessage("SES SendEmail failed: HTTP 403, code -, request-id -");
+        assertThat(html).isExactlyInstanceOf(TransientMailException.class).hasMessage(message(502, "-"));
+        assertThat(broken).isExactlyInstanceOf(PermanentMailException.class).hasMessage(message(400, "-"));
+    }
+
+    @Test
+    void hygieneStubLeavesNoAddressArnOrCanonicalRequest(WireMockRuntimeInfo wm) throws Exception {
+        String freeText = "Email address is not verified. The following identities failed the check in region "
+                + "EU-CENTRAL-1: anna@example.org, arn:aws:ses:eu-central-1:123456789012:identity/example.com, "
+                + "POST\n/v2/email/outbound-emails\ncontent-type:application/json "
+                + "AWS4-HMAC-SHA256 Credential=" + KEY_ID + "/20260101/eu-central-1/ses/aws4_request " + SECRET;
+        String body = MAPPER.writeValueAsString(Map.of("__type", "MessageRejected", "message", freeText));
+        stubAnswer(aResponse().withStatus(400).withHeader("x-amzn-ErrorType", "MessageRejected")
+                .withHeader("x-amzn-RequestId", "anna@example.org").withBody(body));
+
+        Throwable thrown = sendFailure(wm);
+
+        assertThat(thrown).isExactlyInstanceOf(PermanentMailException.class)
+                .hasMessage("SES SendEmail failed: HTTP 400, code MessageRejected, request-id -");
+        assertThat(thrown.getMessage()).doesNotContain("@", "arn:", "123456789012", "outbound-emails", KEY_ID,
+                SECRET);
+    }
+
+    @Test
+    void droppedConnectionIsTransient(WireMockRuntimeInfo wm) {
+        stubAnswer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+
+        Throwable thrown = sendFailure(wm);
+
+        assertThat(thrown).isExactlyInstanceOf(TransientMailException.class).hasCauseInstanceOf(IOException.class);
+        assertThat(thrown.getMessage()).isEqualTo("SES SendEmail failed: no response ("
+                + thrown.getCause().getClass().getSimpleName() + ")");
+        assertOnePost();
+    }
+
+    @Test
+    @Timeout(10)
+    void timeoutIsTransient(WireMockRuntimeInfo wm) {
+        stubAnswer(aResponse().withStatus(202).withFixedDelay(2000));
+        SesTransport quick = new SesTransport(wm.getHttpBaseUrl(), "eu-central-1", KEY_ID, SECRET, null,
+                Duration.ofMillis(500));
+
+        Throwable thrown = catchThrowable(() -> quick.send(mail()));
+
+        assertThat(thrown).isExactlyInstanceOf(TransientMailException.class)
+                .hasCauseInstanceOf(HttpTimeoutException.class)
+                .hasMessage("SES SendEmail failed: no response (HttpTimeoutException)");
+        assertOnePost();
+    }
+
+    @Test
+    void redirectIsNotFollowed(WireMockRuntimeInfo wm) {
+        stubAnswer(aResponse().withStatus(301).withHeader("Location", wm.getHttpBaseUrl() + "/elsewhere"));
+
+        Throwable thrown = sendFailure(wm);
+
+        assertThat(thrown).isExactlyInstanceOf(PermanentMailException.class).hasMessage(message(301, "-"));
+        assertOnePost();
+        assertThat(findAll(getRequestedFor(urlEqualTo("/elsewhere")))).isEmpty();
+        assertThat(findAll(postRequestedFor(urlEqualTo("/elsewhere")))).isEmpty();
     }
 }
