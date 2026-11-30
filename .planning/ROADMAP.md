@@ -90,14 +90,14 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 
      A stub body that holds an address, an ARN and something that looks like a canonical request leaves none of them in the failure message. The message carries only the HTTP status, the cleaned error type and the request id.
   5. The Javadoc of the SES provider and the SES transport states that they are safe for concurrent use. The core, `graph` and `entra` packages are unchanged except for the built-in list line and the import-rule test. That test now also keeps `ses` apart from `graph` and `entra`, and it was seen red once before being trusted. `./mvnw verify` is green offline. `LiveSesTest` (tag `live`, run with `-Plive`, configured through environment variables) is skipped by default and ready for the owner. It covers a plain send, an umlaut subject and display name, a PDF attachment and an inline image.
-**Plans**: 1/4 plans executed
+**Plans**: 2/4 plans executed
 
 Plans:
 **Wave 1**
 - [x] 10-01-PLAN.md — Signed SES send end to end (SigV4 proven by the AWS vectors), `ses` in the built-in list, import rule seen red; early Temurin 17 CI round-trip (owner pushes)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 10-02-PLAN.md — Full SendEmail body (display name, Cc, Bcc, Reply-To, HTML and text, attachments, inline images) and the SES limits in `validate` with the dated extension list
+- [x] 10-02-PLAN.md — Full SendEmail body (display name, Cc, Bcc, Reply-To, HTML and text, attachments, inline images) and the SES limits in `validate` with the dated extension list
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 10-03-PLAN.md — SES error table (type first, status-class fallback, one stub per row) and no server text in failure messages
@@ -189,6 +189,6 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 7. HTML Image Helper Module | v0.2.0 | 4/4 | Complete | 2026-11-23 |
 | 8. Docs and Release Readiness | v0.2.0 | 3/3 | Complete | 2026-11-23 |
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
-| 10. SES Transport | v0.3.0 | 1/4 | In Progress | - |
+| 10. SES Transport | v0.3.0 | 2/4 | In Progress | - |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 0/TBD | Not started | - |
 | 12. SES Docs | v0.3.0 | 0/TBD | Not started | - |
