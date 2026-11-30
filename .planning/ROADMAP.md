@@ -62,7 +62,7 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 
 - A phase is done only when `./mvnw verify` is green with no network access and the work is committed. Author and committer of every commit is Stephan Wald <stephan@morisoft.de>. Check this after each commit with `git log -1 --format='%an <%ae> / %cn <%ce>'`.
 - Javadoc stays doclint-clean, and every new or changed public type states its thread safety. The scoped release build (`./mvnw -Prelease verify -Dgpg.skip -pl morimail,morimail-html -am`) stays green (D-20: release builds are scoped and the test-jar stays reactor-only). Only JDK 21 is installed locally, so plan an early CI round-trip on Temurin 17 for each phase that touches Javadoc or runtime-sensitive code (the signer's JDK crypto counts).
-- No file, fixture or commit contains a secret, a real access key, a real AWS account ID, a tenant ID, a real address or an internal host. Use only `example.com`/`example.org`, zero GUIDs, AWS's documented example key ID `AKIAIOSFODNN7EXAMPLE` and the example account ID `123456789012`. The credentials published in AWS's SigV4 test suite (`AKIDEXAMPLE` and its example secret) are public test data. They may appear in the signer tests (correctable: the owner may ask for them to be listed as a third exception next to the test keystore).
+- No file, fixture or commit contains a secret, a real access key, a real AWS account ID, a tenant ID, a real address or an internal host. Use only `example.com`/`example.org`, zero GUIDs, AWS's documented example key ID `AKIAIOSFODNN7EXAMPLE` and the example account ID `123456789012`. Owner-granted exception (2026-11-30), a third one next to the test keystore and the maintainer identity: AWS's published example and test-suite values are public test data and may appear in `SigV4Test` and in `.planning` docs. These are `AKIDEXAMPLE`, the example secret `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY` and its variants, the SigV4 test-suite session token, and the SES-shaped vectors derived from them. Every other test uses `AKIAIOSFODNN7EXAMPLE` with the placeholders `test-secret` and `test-session-token+/=`. Git history (commit cbe37bb, the v0.3.0 research docs) stays as it is.
 - Never send real mail, publish, deploy or tag. The owner runs the live test and the release.
 - Rule 0: only the two extension points, and no new dependency (no AWS SDK, no Angus Mail). Credentials travel in the opaque options map. Add no option or hook that the requirements do not ask for. Failure messages carry fixed texts plus the status, the cleaned error type and the request id. They never echo an option value, an address, an ARN or an account ID.
 - Before coding against SES or SigV4, read the current AWS pages: SES v2 `SendEmail`, `Attachment`, common errors, SES quotas and the SigV4 signing guide. Where they differ from the spec or the research, follow the AWS docs and note the difference in `docs/architecture.md`.
@@ -78,7 +78,7 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
   1. Using JDK crypto only, with signing name `ses` and the account's region, the signer reproduces AWS's published SigV4 test-suite signatures offline. Research picked `get-vanilla`, `post-x-www-form-urlencoded` and `post-sts-token/post-sts-header-before`. A session token is sent and signed as `x-amz-security-token`, and an absent or blank token adds no header. Against WireMock on a random port, the signed `host` equals the `Host` header that the JDK `HttpClient` actually sent.
   2. A developer builds an account with transport `ses`, the options `region`, `accessKeyId`, `secretAccessKey` and an optional `sessionToken`, and no `TokenProvider`. `ses` resolves from the built-in list without a `ServiceLoader` entry. Each of these fails at account build with a message that names the key and never its value: a missing key, an unknown key, a malformed region, a non-null auth.
   3. Sent through `Mailer` to WireMock, a mail within the SES limits goes out as one SES v2 `SendEmail` POST. A mail outside them is rejected by `validate` before any request.
-     - The POST carries the sender with its display name (one RFC 2047 encoded-word for a non-ASCII name), To, Cc, Bcc, Reply-To and a UTF-8 subject.
+     - The POST carries the sender with its display name (one or more RFC 2047 encoded-words for a non-ASCII name, each at most 75 characters; owner decision 2026-11-30), To, Cc, Bcc, Reply-To and a UTF-8 subject.
      - A mail with both HTML and text carries both as alternatives.
      - Each file attachment is a BASE64 `ATTACHMENT` part, and its bytes, including bytes above 0x7F, decode intact. Each inline image is an `INLINE` part whose bare content ID matches the `cid:` references in the HTML.
      - `validate` rejects each of these: an estimated size above 40,000,000 bytes after base64, more than 50 recipients across To, Cc and Bcc, a file name over 255 characters, a content ID or content type over 78 characters, a non-ASCII local part, a file extension that SES blocks. The message names the file and the limit, never an address.
@@ -90,7 +90,24 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 
      A stub body that holds an address, an ARN and something that looks like a canonical request leaves none of them in the failure message. The message carries only the HTTP status, the cleaned error type and the request id.
   5. The Javadoc of the SES provider and the SES transport states that they are safe for concurrent use. The core, `graph` and `entra` packages are unchanged except for the built-in list line and the import-rule test. That test now also keeps `ses` apart from `graph` and `entra`, and it was seen red once before being trusted. `./mvnw verify` is green offline. `LiveSesTest` (tag `live`, run with `-Plive`, configured through environment variables) is skipped by default and ready for the owner. It covers a plain send, an umlaut subject and display name, a PDF attachment and an inline image.
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+**Wave 1**
+- [ ] 10-01-PLAN.md — Signed SES send end to end (SigV4 proven by the AWS vectors), `ses` in the built-in list, import rule seen red; early Temurin 17 CI round-trip (owner pushes)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 10-02-PLAN.md — Full SendEmail body (display name, Cc, Bcc, Reply-To, HTML and text, attachments, inline images) and the SES limits in `validate` with the dated extension list
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 10-03-PLAN.md — SES error table (type first, status-class fallback, one stub per row) and no server text in failure messages
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 10-04-PLAN.md — `LiveSesTest` for the owner, SES notes in docs/architecture.md, phase gate and STOP report
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- `./mvnw -B -ntp -o verify` passes after both commits; each commit carries the maintainer identity and the Co-Authored-By trailer
+
 **UI hint**: no
 
 **Notes for planning:**
@@ -107,7 +124,7 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 
 **STOP checkpoint (hard stop after this phase, REQUIREMENTS.md default 8):** When Phase 10 is verified and committed, report to the owner and stop. Claude does not run the live test and sends no real mail. The owner runs `LiveSesTest` with `-Plive` and reports sanitised results, with no key, account ID, ARN or real address:
 - The four `LiveSesTest` cases:
-  - the plain send returns a `MessageId`, and the mail arrives with both HTML and text
+  - the plain send returns normally (a normal return means SES answered 2xx; the library does not return the `MessageId`), and the mail arrives with both HTML and text
   - how the mail client shows the umlaut subject and display name
   - the PDF opens
   - the inline image shows inline in the mail client (Outlook and Gmail where available)
@@ -172,6 +189,6 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 7. HTML Image Helper Module | v0.2.0 | 4/4 | Complete | 2026-11-23 |
 | 8. Docs and Release Readiness | v0.2.0 | 3/3 | Complete | 2026-11-23 |
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
-| 10. SES Transport | v0.3.0 | 0/TBD | Not started | - |
+| 10. SES Transport | v0.3.0 | 0/4 | Planned | - |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 0/TBD | Not started | - |
 | 12. SES Docs | v0.3.0 | 0/TBD | Not started | - |
