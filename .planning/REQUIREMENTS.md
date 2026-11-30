@@ -22,8 +22,8 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 - [x] **SES-04**: When a mail has both HTML and text, the recipient gets both as alternatives (not HTML only, unlike Graph)
 - [x] **SES-05**: File attachments arrive intact (BASE64 `ATTACHMENT` parts); inline images arrive as `INLINE` parts whose bare content ID resolves the `cid:` references in the HTML
 - [x] **SES-06**: `validate` rejects, before any request: an estimated size above 40,000,000 bytes after base64, more than 50 recipients (To+Cc+Bcc), a file name over 255 characters, a content ID or content type over 78 characters, a non-ASCII local part, and a file extension SES blocks; messages name the file and the limit, never an address
-- [ ] **SES-07**: Errors map by SES error type first (`x-amzn-ErrorType`, then `__type`, then `code`), status class as fallback: throttling, 5xx and network failures are transient (with `retryAfter` when SES sends `Retry-After`); bad or expired credentials, signature errors, sending paused and account suspended are auth-required; `AccessDeniedException` is sender-rejected; `MessageRejected` and other 4xx are permanent
-- [ ] **SES-08**: Failure messages carry only the HTTP status, the cleaned error type and the request id; no secret, signature, address, ARN or account id
+- [x] **SES-07**: Errors map by SES error type first (`x-amzn-ErrorType`, then `__type`, then `code`), status class as fallback: throttling, 5xx and network failures are transient (with `retryAfter` when SES sends `Retry-After`); bad or expired credentials, signature errors, sending paused and account suspended are auth-required; `AccessDeniedException` is sender-rejected; `MessageRejected` and other 4xx are permanent
+- [x] **SES-08**: Failure messages carry only the HTTP status, the cleaned error type and the request id; no secret, signature, address, ARN or account id
 - [ ] **SES-09**: The SES transport and provider are safe for concurrent use and say so in Javadoc; the core, `graph` and `entra` packages are unchanged apart from the built-in list line and the import-rule test; `mvn verify` stays green offline
 
 ### Sample CLI (CLI)
@@ -89,8 +89,8 @@ Which phases cover which requirements. Filled by the roadmapper.
 | SES-04 | Phase 10 | Complete |
 | SES-05 | Phase 10 | Complete |
 | SES-06 | Phase 10 | Complete |
-| SES-07 | Phase 10 | Pending |
-| SES-08 | Phase 10 | Pending |
+| SES-07 | Phase 10 | Complete |
+| SES-08 | Phase 10 | Complete |
 | SES-09 | Phase 10 | Pending |
 | CLI-19 | Phase 11 | Pending |
 | CLI-20 | Phase 11 | Pending |
