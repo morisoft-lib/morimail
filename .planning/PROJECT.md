@@ -14,7 +14,21 @@ A consumer can send one templated mail with attachments through Microsoft Graph 
 
 **Shipped:** v0.2.0 Inline Images (archived 2026-11-24; the owner released `0.2.0` and tagged `v0.2.0`). `main` is at `0.3.0-SNAPSHOT`, and the Phase 9 tech-debt fixes ship with the next release.
 
-**Next milestone:** not defined yet. Start it with `/gsd-new-milestone`.
+**Next milestone:** v0.3.0 Amazon SES Support (started 2026-11-30).
+
+## Current Milestone: v0.3.0 Amazon SES Support
+
+**Goal:** A consumer can send the same templated mail (attachments and inline images included) through Amazon SES instead of Graph by changing only the account, and gets the same transient / permanent / auth-required error categories back.
+
+**Target features:**
+- Built-in `ses` transport in the morimail jar: SES v2 `SendEmail` with Simple content (subject, HTML/text, file attachments, `INLINE` images with `contentId`) as one JSON POST
+- AWS Signature V4 on the JDK; caller-supplied access key ID, secret key, optional session token; no `TokenProvider`
+- SES limits checked in the transport's `validate`; HTTP/SES errors mapped to the three categories with no secrets or addresses in messages
+- Sample CLI: `transport=ses` in `account.properties`, secrets from named environment variables, campaign proven through WireMock
+- `docs/ses-setup.md` (identity verification, sandbox exit, minimal IAM policy, region), spec and architecture updates
+- Owner-run `LiveSesTest` tagged `live`
+
+**Decided at milestone start (2026-11-30):** no new dependency (no AWS SDK, no Angus Mail); credentials are explicit only (no env/profile chain, no instance or container roles); SES v1 and the SES SMTP endpoint stay out. Credentials and region travel in the opaque transport options map (correctable in phase discussion).
 
 ## Requirements
 
@@ -53,11 +67,19 @@ Everything above this line except the Phase 5 to 9 entries shipped in v0.1.0 (re
 
 ### Active
 
-None. All 23 v0.2.0 requirements are validated; the next milestone defines new ones.
+v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
+
+- [ ] SES transport (SES v2 `SendEmail`, Simple content, attachments and inline images) built in, registered in the explicit built-in list
+- [ ] AWS SigV4 request signing on the JDK with access key, secret key and optional session token
+- [ ] SES limits and error mapping to transient / permanent / auth-required
+- [ ] Sample CLI sends a campaign through an SES account
+- [ ] `docs/ses-setup.md` and an owner-run live test
 
 ### Out of Scope
 
-- SMTP, SES, Gmail transports — later milestones; contracts must accept them without change
+- SMTP and Gmail transports — later milestones; contracts must accept them without change
+- SES through its SMTP endpoint, the SES v1 API, or the AWS SDK — v0.3.0 uses the v2 REST API with hand-written SigV4 (no new dependency)
+- AWS credential chain (environment, `~/.aws` profiles, SSO, EC2/ECS instance roles) — the consumer supplies keys; revisit when a real need appears
 - Delegated (user) OAuth, token store, interactive consent — later milestones
 - Attachments of 3 MB or more (upload session) — needs a draft-then-send flow and `Mail.ReadWrite`
 - HTML and text as two alternative parts on Graph — needs the MIME format; MVP sends HTML only
@@ -138,4 +160,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-24 after v0.2.0 milestone*
+*Last updated: 2026-11-30 at v0.3.0 milestone start*

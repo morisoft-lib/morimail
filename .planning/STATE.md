@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.2.0
-status: Awaiting next milestone
-stopped_at: Phase 09 complete — all phases complete
-last_updated: "2026-11-24T16:43:12.814Z"
-last_activity: 2026-11-24
-last_activity_desc: Milestone v0.2.0 completed and archived
-state_head: b49dc7af852cf9450baef12057d4540d74247fac
+milestone: v0.3.0
+milestone_name: Amazon SES Support
+status: planning
+last_updated: "2026-11-30T12:33:17.295Z"
+last_activity: 2026-11-30
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 14
-  completed_plans: 14
-  percent: 100
-milestone_name: Inline Images
-current_phase: 09
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -28,10 +24,11 @@ See: .planning/PROJECT.md (updated 2026-11-24 after v0.2.0 milestone)
 
 ## Current Position
 
-Phase: Milestone v0.2.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-24 - Completed quick task 261124-my2: two dev account files and the secretEnv hint
+Status: Defining requirements
+Last activity: 2026-11-30 — Milestone v0.3.0 started
+
 
 ## Performance Metrics
 
