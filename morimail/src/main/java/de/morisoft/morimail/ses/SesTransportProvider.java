@@ -20,8 +20,9 @@ import java.util.regex.Pattern;
  *   <li>{@code secretAccessKey}, required: non-blank printable ASCII without spaces.
  *   <li>{@code sessionToken}, optional: printable ASCII without spaces; a blank value counts as
  *       absent.
- *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host; {@code http} is
- *       accepted only for {@code localhost}, {@code 127.0.0.1} and {@code [::1]}. It defaults to
+ *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host and no query,
+ *       fragment or user info; {@code http} is accepted only for {@code localhost},
+ *       {@code 127.0.0.1} and {@code [::1]}. It defaults to
  *       {@code https://email.}<i>region</i>{@code .amazonaws.com}; a FIPS or dual-stack host is
  *       reached through this option, while the {@code region} option still sets the credential
  *       scope.
