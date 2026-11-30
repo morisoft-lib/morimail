@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@code region}, required: a region name such as {@code eu-central-1}.
  *   <li>{@code accessKeyId}, required: non-blank printable ASCII without spaces.
- *   <li>{@code secretAccessKey}, required: non-blank.
+ *   <li>{@code secretAccessKey}, required: non-blank printable ASCII without spaces.
  *   <li>{@code sessionToken}, optional: printable ASCII without spaces; a blank value counts as
  *       absent.
  *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host; {@code http} is
@@ -87,8 +87,9 @@ public final class SesTransportProvider implements TransportProvider {
                     accessKeyId = text;
                 }
                 case "secretAccessKey" -> {
-                    if (!(value instanceof String text) || text.isBlank()) {
-                        throw new IllegalArgumentException("option secretAccessKey must be a non-blank text");
+                    if (!(value instanceof String text) || text.isBlank() || !printable(text)) {
+                        throw new IllegalArgumentException(
+                                "option secretAccessKey must be a non-blank printable ASCII text");
                     }
                     secretAccessKey = text;
                 }

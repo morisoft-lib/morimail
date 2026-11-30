@@ -131,10 +131,10 @@ class SesAccountTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   "})
-    void secretAccessKeyMustNotBeBlank(String value) {
-        assertRejectedWithoutAnyPart(account().option("secretAccessKey", value),
-                "option secretAccessKey must be a non-blank text", value);
+    @ValueSource(strings = {"", "   ", "test-secret\n", "test-secret ", "test\tsecret", "test-sécret"})
+    void secretAccessKeyMustBePrintableAscii(String value) {
+        assertRejected(account().option("secretAccessKey", value),
+                "option secretAccessKey must be a non-blank printable ASCII text", value);
     }
 
     @ParameterizedTest
