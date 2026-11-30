@@ -1,21 +1,25 @@
 package de.morisoft.morimail.ses;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import de.morisoft.morimail.Attachment;
+import de.morisoft.morimail.AuthRequiredException;
 import de.morisoft.morimail.InvalidMailException;
 import de.morisoft.morimail.MailAddress;
 import de.morisoft.morimail.MailException;
 import de.morisoft.morimail.MailMessage;
 import de.morisoft.morimail.MailTransport;
 import de.morisoft.morimail.PermanentMailException;
+import de.morisoft.morimail.SenderRejectedException;
 import de.morisoft.morimail.TransientMailException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Sends one message through the Amazon SES v2 {@code SendEmail} call. Every field is final and
@@ -72,6 +77,24 @@ final class SesTransport implements MailTransport {
         "wsh", "xnk");
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    // The error table of SES-07 and D-06. The names come from the SES v2 SendEmail and CommonErrors pages
+    // (read 2026-11-30); InvalidSignatureException, SignatureDoesNotMatch and IncompleteSignatureException
+    // are not on those pages and stay as hypotheses until the live test.
+    private static final Set<String> TRANSIENT_TYPES = Set.of("ThrottlingException", "TooManyRequestsException",
+        "LimitExceededException", "RequestTimeoutException", "RequestAbortedException", "InternalFailure",
+        "ServiceUnavailable");
+    private static final Set<String> AUTH_TYPES = Set.of("UnrecognizedClientException", "InvalidSignatureException",
+        "SignatureDoesNotMatch", "IncompleteSignature", "IncompleteSignatureException", "ExpiredTokenException",
+        "NotAuthorized", "OptInRequired", "SendingPausedException", "AccountSuspendedException");
+    private static final Set<String> SENDER_TYPES = Set.of("AccessDeniedException",
+        "MailFromDomainNotVerifiedException");
+    private static final Set<String> PERMANENT_TYPES = Set.of("MessageRejected", "BadRequestException",
+        "NotFoundException", "ValidationError", "RequestEntityTooLargeException", "MalformedHttpRequestException",
+        "UnknownOperationException");
+    private static final Pattern ERROR_TYPE = Pattern.compile("[A-Za-z][A-Za-z0-9]{0,63}");
+    private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
+    private static final Pattern SECONDS = Pattern.compile("[0-9]{1,9}");
     private static final String ATEXT_SPECIALS = "!#$%&'*+-/=?^_`{|}~";
     /** 45 UTF-8 bytes give 60 base64 characters, so an encoded-word of 72 characters, below the 75 of RFC 2047. */
     private static final int MAX_WORD_BYTES = 45;
@@ -362,8 +385,87 @@ final class SesTransport implements MailTransport {
         throw failure(response);
     }
 
-    /** Maps a failed answer to its exception; the error table follows in the next plan. */
-    private MailException failure(HttpResponse<byte[]> response) {
-        return new PermanentMailException("SES SendEmail failed: HTTP " + response.statusCode());
+    /**
+     * Maps a failed answer to its exception. The error type decides first: the first non-blank of the
+     * header {@code x-amzn-ErrorType}, the body field {@code __type} and the body field {@code code}
+     * (the restJson1 rules of Smithy), cut before the first colon, then after the first hash sign, and
+     * kept only when it is an identifier of at most 64 letters and digits. A value that fails this counts
+     * as no type; it does not fall through to the next source. Only when there is no known type does the
+     * status class decide: 429, 408 and 5xx are transient, 401 and 403 are auth-required (a default the
+     * owner can correct after the live test, deviating from "any other 4xx is permanent"), anything else
+     * is permanent. The message holds the status, the cleaned type and the request id (letters, digits
+     * and hyphens, at most 64) and nothing else: the free text of an SES answer names addresses and ARNs
+     * and is never read.
+     */
+    private static MailException failure(HttpResponse<byte[]> response) {
+        int status = response.statusCode();
+        HttpHeaders headers = response.headers();
+        String type = errorType(headers, response.body());
+        String requestId = requestId(headers);
+        String message = "SES SendEmail failed: HTTP " + status + ", code " + (type == null ? "-" : type)
+                + ", request-id " + (requestId == null ? "-" : requestId);
+        if (type != null) {
+            if (TRANSIENT_TYPES.contains(type)) {
+                return new TransientMailException(message, retryAfter(headers));
+            }
+            if (AUTH_TYPES.contains(type)) {
+                return new AuthRequiredException(message);
+            }
+            if (SENDER_TYPES.contains(type)) {
+                return new SenderRejectedException(message);
+            }
+            if (PERMANENT_TYPES.contains(type)) {
+                return new PermanentMailException(message);
+            }
+        }
+        if (status == 429 || status == 408 || status >= 500 && status <= 599) {
+            return new TransientMailException(message, retryAfter(headers));
+        }
+        if (status == 401 || status == 403) {
+            return new AuthRequiredException(message);
+        }
+        return new PermanentMailException(message);
+    }
+
+    /** The cleaned error type of an answer, or null when there is none or it is not an identifier. */
+    static String errorType(HttpHeaders headers, byte[] body) {
+        String raw = headers.firstValue("x-amzn-ErrorType").filter(v -> !v.isBlank()).orElse(null);
+        if (raw == null) {
+            try {
+                JsonNode root = MAPPER.readTree(body);
+                raw = textOf(root, "__type");
+                if (raw == null) {
+                    raw = textOf(root, "code");
+                }
+            } catch (IOException | RuntimeException e) {
+                // Not JSON, or not the expected shape: there is no type in the body.
+            }
+        }
+        if (raw == null) {
+            return null;
+        }
+        int colon = raw.indexOf(':');
+        if (colon >= 0) {
+            raw = raw.substring(0, colon);
+        }
+        raw = raw.substring(raw.indexOf('#') + 1).trim();
+        return ERROR_TYPE.matcher(raw).matches() ? raw : null;
+    }
+
+    /** The text of a non-blank string field of a JSON object, or null. */
+    private static String textOf(JsonNode root, String field) {
+        JsonNode node = root == null ? null : root.get(field);
+        return node != null && node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
+    }
+
+    /** The request id header when it is letters, digits and hyphens (1 to 64), else null. */
+    static String requestId(HttpHeaders headers) {
+        return headers.firstValue("x-amzn-RequestId").filter(v -> REQUEST_ID.matcher(v).matches()).orElse(null);
+    }
+
+    /** The {@code Retry-After} header as a delay in seconds, or null when absent or not a number of seconds. */
+    private static Duration retryAfter(HttpHeaders headers) {
+        String value = headers.firstValue("Retry-After").map(String::trim).orElse("");
+        return SECONDS.matcher(value).matches() ? Duration.ofSeconds(Long.parseLong(value)) : null;
     }
 }
