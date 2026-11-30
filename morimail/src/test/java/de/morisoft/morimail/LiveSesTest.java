@@ -14,6 +14,7 @@ import java.util.Random;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,8 +68,10 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>Every case prints exactly one line, {@code live ses <case>: accepted} or {@code live ses
  * <case>: <ExceptionClass>: <message>}. No line holds a key, a secret, a token, a signature, an
- * account id, an ARN or an address, so the output can go into a report as it is. Not shared between
- * threads.
+ * account id, an ARN or an address, so the output can go into a report as it is.
+ *
+ * <p>The SES sandbox allows 1 mail per second, so each case waits 1.1 seconds before it starts. Not
+ * shared between threads.
  */
 @Tag("live")
 class LiveSesTest {
@@ -123,6 +126,12 @@ class LiveSesTest {
             throw new IllegalStateException(
                     "Live SES test: missing environment variables: " + String.join(", ", missing));
         }
+    }
+
+    /** The SES sandbox allows 1 mail per second; a throttled send would fail a case for no code reason. */
+    @BeforeEach
+    void pace() throws InterruptedException {
+        Thread.sleep(1_100);
     }
 
     private static Mailer mailer(String secretForRequest) {
