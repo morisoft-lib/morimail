@@ -10,14 +10,14 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 
 ### Signing (SIGV)
 
-- [ ] **SIGV-01**: Every SES request is signed with AWS Signature V4 (signing name `ses`, the account's region) using JDK crypto only; the signer reproduces AWS's published SigV4 test-suite signatures offline
-- [ ] **SIGV-02**: A session token, when given, is sent and signed as `x-amz-security-token`; an absent or blank token adds no header
-- [ ] **SIGV-03**: The signed `host` equals the host and port the JDK `HttpClient` actually sends, proven against WireMock on a random port
+- [x] **SIGV-01**: Every SES request is signed with AWS Signature V4 (signing name `ses`, the account's region) using JDK crypto only; the signer reproduces AWS's published SigV4 test-suite signatures offline
+- [x] **SIGV-02**: A session token, when given, is sent and signed as `x-amz-security-token`; an absent or blank token adds no header
+- [x] **SIGV-03**: The signed `host` equals the host and port the JDK `HttpClient` actually sends, proven against WireMock on a random port
 
 ### SES transport (SES)
 
-- [ ] **SES-01**: A consumer builds an account with transport `ses` and options `region`, `accessKeyId`, `secretAccessKey` and optional `sessionToken`, with no `TokenProvider`; `ses` resolves from the built-in list with no `ServiceLoader` entry
-- [ ] **SES-02**: Bad options (missing or unknown key, malformed region, non-null auth) fail at account build with a message naming the key, never its value
+- [x] **SES-01**: A consumer builds an account with transport `ses` and options `region`, `accessKeyId`, `secretAccessKey` and optional `sessionToken`, with no `TokenProvider`; `ses` resolves from the built-in list with no `ServiceLoader` entry
+- [x] **SES-02**: Bad options (missing or unknown key, malformed region, non-null auth) fail at account build with a message naming the key, never its value
 - [ ] **SES-03**: A mail is sent as one SES v2 `SendEmail` call with the sender and its display name (RFC 2047 encoded-word for non-ASCII names), To, Cc, Bcc, Reply-To and a UTF-8 subject
 - [ ] **SES-04**: When a mail has both HTML and text, the recipient gets both as alternatives (not HTML only, unlike Graph)
 - [ ] **SES-05**: File attachments arrive intact (BASE64 `ATTACHMENT` parts); inline images arrive as `INLINE` parts whose bare content ID resolves the `cid:` references in the HTML
@@ -80,11 +80,11 @@ Which phases cover which requirements. Filled by the roadmapper.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SIGV-01 | Phase 10 | Pending |
-| SIGV-02 | Phase 10 | Pending |
-| SIGV-03 | Phase 10 | Pending |
-| SES-01 | Phase 10 | Pending |
-| SES-02 | Phase 10 | Pending |
+| SIGV-01 | Phase 10 | Complete |
+| SIGV-02 | Phase 10 | Complete |
+| SIGV-03 | Phase 10 | Complete |
+| SES-01 | Phase 10 | Complete |
+| SES-02 | Phase 10 | Complete |
 | SES-03 | Phase 10 | Pending |
 | SES-04 | Phase 10 | Pending |
 | SES-05 | Phase 10 | Pending |
