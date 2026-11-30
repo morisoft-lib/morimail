@@ -27,7 +27,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Sends one message through the Amazon SES v2 {@code SendEmail} call. Every field is final and
@@ -47,6 +49,27 @@ final class SesTransport implements MailTransport {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     static final String SEND_PATH = "/v2/email/outbound-emails";
+
+    /** SES takes at most 40 MB per message after base64 (quotas page, read 2026-11-30; read as 40,000,000 bytes). */
+    static final long MAX_MESSAGE_BYTES = 40_000_000L;
+    /** SES takes at most 50 recipients per message, To, Cc and Bcc together (quotas page, read 2026-11-30). */
+    static final int MAX_RECIPIENTS = 50;
+    static final int MAX_FILE_NAME = 255;
+    /** The longest content type and content ID of an attachment (SES Attachment API page, read 2026-11-30). */
+    static final int MAX_TYPE_OR_ID = 78;
+    /** Room for subject, addresses and JSON syntax in the size estimate. */
+    static final long JSON_ALLOWANCE = 16L * 1024;
+
+    // Source: https://docs.aws.amazon.com/ses/latest/dg/attachments.html#mime-types, section "SES unsupported
+    // attachment types", fetched 2026-11-30 (90 entries). Copied verbatim without the leading dots, in page order.
+    static final Set<String> BLOCKED_EXTENSIONS = Set.of(
+        "ade", "adp", "app", "asp", "bas", "bat", "cer", "chm", "cmd", "com", "cpl", "crt", "csh", "der", "exe",
+        "fxp", "gadget", "hlp", "hta", "inf", "ins", "isp", "its", "js", "jse", "ksh", "lib", "lnk", "mad", "maf",
+        "mag", "mam", "maq", "mar", "mas", "mat", "mau", "mav", "maw", "mda", "mdb", "mde", "mdt", "mdw", "mdz",
+        "msc", "msh", "msh1", "msh2", "mshxml", "msh1xml", "msh2xml", "msi", "msp", "mst", "ops", "pcd", "pif", "plg",
+        "prf", "prg", "reg", "scf", "scr", "sct", "shb", "shs", "sys", "ps1", "ps1xml", "ps2", "ps2xml", "psc1",
+        "psc2", "tmp", "url", "vb", "vbe", "vbs", "vps", "vsmacros", "vss", "vst", "vsw", "vxd", "ws", "wsc", "wsf",
+        "wsh", "xnk");
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String ATEXT_SPECIALS = "!#$%&'*+-/=?^_`{|}~";
@@ -109,9 +132,101 @@ final class SesTransport implements MailTransport {
         return endpoint;
     }
 
+    static long base64Size(long size) {
+        return (size + 2) / 3 * 4;
+    }
+
+    /**
+     * Checks the SES limits before any request, in this order: the recipient count, the ASCII local
+     * parts, then for each attachment its file name length, its extension, its content type length, its
+     * content ID length and its size, and last the estimated message size. Messages name the field
+     * (to[2]), the file and the limit, never an address, the subject or a body. The limits are readings
+     * of the AWS pages of 2026-11-30. The size is an estimate (16 KiB allowance, the attachments as
+     * base64, the HTML and text bodies that are sent); SES counts the assembled MIME message, about 2.6
+     * percent more for line breaks, so a mail close to the limit can still be refused by SES. A file that
+     * grows after this check is not checked again. Lengths are Java chars; AWS states no unit. The method
+     * keeps no state.
+     */
     @Override
     public void validate(MailMessage m) throws InvalidMailException {
-        // The SES limits are checked here from the next plan on.
+        int recipients = m.to().size() + m.cc().size() + m.bcc().size();
+        if (recipients > MAX_RECIPIENTS) {
+            throw new InvalidMailException("SES takes at most " + MAX_RECIPIENTS
+                    + " recipients per message (To, Cc and Bcc together); this mail has " + recipients);
+        }
+        checkLocalPart("from", m.from());
+        checkLocalParts("to", m.to());
+        checkLocalParts("cc", m.cc());
+        checkLocalParts("bcc", m.bcc());
+        checkLocalPart("replyTo", m.replyTo());
+        long estimate = JSON_ALLOWANCE;
+        List<String> names = new ArrayList<>();
+        for (Attachment attachment : m.attachments()) {
+            String name = attachment.filename();
+            String where = "attachment " + name + ": ";
+            if (name.length() > MAX_FILE_NAME) {
+                throw new InvalidMailException(where + "the file name has " + name.length()
+                        + " characters; SES takes at most " + MAX_FILE_NAME);
+            }
+            int dot = name.lastIndexOf('.');
+            if (dot >= 0 && dot < name.length() - 1) {
+                String extension = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+                if (BLOCKED_EXTENSIONS.contains(extension)) {
+                    throw new InvalidMailException(where + "SES does not accept the file extension ." + extension
+                            + " (AWS list of unsupported attachment types)");
+                }
+            }
+            if (attachment.contentType().length() > MAX_TYPE_OR_ID) {
+                throw new InvalidMailException(where + "the content type has " + attachment.contentType().length()
+                        + " characters; SES takes at most " + MAX_TYPE_OR_ID);
+            }
+            if (attachment.contentId() != null && attachment.contentId().length() > MAX_TYPE_OR_ID) {
+                throw new InvalidMailException(where + "the content ID has " + attachment.contentId().length()
+                        + " characters; SES takes at most " + MAX_TYPE_OR_ID);
+            }
+            try {
+                estimate += base64Size(Files.size(attachment.file()));
+            } catch (IOException e) {
+                throw new InvalidMailException("attachment " + name + " cannot be read", e);
+            }
+            names.add(name);
+        }
+        estimate += jsonLength(m.html()) + jsonLength(m.text());
+        if (estimate > MAX_MESSAGE_BYTES) {
+            throw new InvalidMailException("estimated message size " + estimate + " bytes is above the SES limit of "
+                    + MAX_MESSAGE_BYTES + " bytes after base64"
+                    + (names.isEmpty() ? "" : " (attachments: " + String.join(", ", names) + ")"));
+        }
+    }
+
+    /** The escaped UTF-8 JSON length of a body that is sent, without its two quotes; 0 for a blank one. */
+    private static long jsonLength(String body) throws InvalidMailException {
+        if (body == null || body.isBlank()) {
+            return 0;
+        }
+        try {
+            return MAPPER.writeValueAsBytes(body).length - 2;
+        } catch (IOException e) {
+            throw new InvalidMailException("the mail body cannot be written as JSON", e);
+        }
+    }
+
+    private static void checkLocalParts(String field, List<MailAddress> addresses) throws InvalidMailException {
+        for (int i = 0; i < addresses.size(); i++) {
+            checkLocalPart(field + "[" + i + "]", addresses.get(i));
+        }
+    }
+
+    /** SES takes only 7-bit ASCII before the last @; a non-ASCII domain is left to SES. */
+    private static void checkLocalPart(String field, MailAddress address) throws InvalidMailException {
+        if (address == null) {
+            return;
+        }
+        String email = address.email();
+        String local = email.substring(0, Math.max(email.lastIndexOf('@'), 0));
+        if (local.chars().anyMatch(c -> c > 0x7F)) {
+            throw new InvalidMailException(field + ": SES takes only ASCII characters in the local part of an address");
+        }
     }
 
     private static byte[] requestBody(MailMessage m) throws MailException {
