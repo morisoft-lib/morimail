@@ -30,7 +30,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 
 - [x] **CLI-19**: An `account.properties` with `transport=ses` (`region`, literal `accessKeyId`, `secretAccessKeyEnv`, optional `sessionTokenEnv`) sends a campaign through SES; existing Graph account files work unchanged (no `transport` key means `graph`)
 - [x] **CLI-20**: A missing environment variable or a bad SES key stops the run in pre-flight with exit 2, naming the key or variable and never a value; SES limit violations from `validate` are reported in pre-flight
-- [ ] **CLI-21**: An end-to-end WireMock test sends the example campaign through SES (rerun sends nothing, a transient failure is retried, an auth failure exits 3, no secret in any output); example and dev SES account files and `.env.sample` entries ship
+- [x] **CLI-21**: An end-to-end WireMock test sends the example campaign through SES (rerun sends nothing, a transient failure is retried, an auth failure exits 3, no secret in any output); example and dev SES account files and `.env.sample` entries ship
 
 ### Docs (DOCS)
 
@@ -94,7 +94,7 @@ Which phases cover which requirements. Filled by the roadmapper.
 | SES-09 | Phase 10 | Complete |
 | CLI-19 | Phase 11 | Complete |
 | CLI-20 | Phase 11 | Complete |
-| CLI-21 | Phase 11 | Pending |
+| CLI-21 | Phase 11 | Complete |
 | DOCS-08 | Phase 12 | Pending |
 | DOCS-09 | Phase 12 | Pending |
 | TEST-04 | Phase 11 | Complete |

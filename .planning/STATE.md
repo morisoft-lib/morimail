@@ -4,17 +4,17 @@ milestone: v0.3.0
 milestone_name: Amazon SES Support
 current_phase: 11
 current_phase_name: Live Findings and SES in the Serial-Mail Sample
-status: executing
-stopped_at: Completed 11-02-PLAN.md
-last_updated: "2026-12-01T08:15:12.080Z"
+status: verifying
+stopped_at: Completed 11-03-PLAN.md
+last_updated: "2026-12-01T08:22:00.208Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 11 execution started
-state_head: 477e4569e86283e26b6333b137de7c9d86868c63
+state_head: 2b64089747c4514fdf8e90bc84f411c587aecd77
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
   percent: 33
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 
 Phase: 11 (Live Findings and SES in the Serial-Mail Sample) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-01 — Phase 11 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -105,6 +105,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P03 | about 15 min | 2 tasks | 5 files |
 | Phase 11 P01 | 3 min | 2 tasks | 4 files |
 | Phase 11 P02 | 4 min | 2 tasks | 8 files |
+| Phase 11 P03 | 9 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -125,6 +126,8 @@ v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milest
 - [Phase 11]: 11-01: the live SES run needs no mapping or limit change; findings recorded row by row in 11-LIVE-FINDINGS.md, SES-07 aligned with A3, SesTransport changed in comments only
 - [Phase 11]: 11-02: sessionTokenEnv key absent means no token; key present but naming an unset or empty variable fails pre-flight (open for the owner to confirm)
 - [Phase 11]: 11-02: transport values matched exactly (graph, ses); anything else, including SES in capitals, stops pre-flight with a value-free message
+- [Phase 11]: 11-03: both SES account files ship sessionTokenEnv commented out (a present key with an empty variable fails pre-flight); alternative: empty token variable counts as no token (one line in SerialMail.sesMailer)
+- [Phase 11]: 11-03: .env.sample SES lines are empty, six commented example lines, hint only for the secret and the session token (D-13 reading, owner may correct)
 
 ### Pending Todos
 
@@ -163,8 +166,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-01T08:15:11.906Z
-Stopped at: Completed 11-02-PLAN.md
+Last session: 2026-12-01T08:21:59.997Z
+Stopped at: Completed 11-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
