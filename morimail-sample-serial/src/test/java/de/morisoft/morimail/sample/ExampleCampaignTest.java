@@ -142,6 +142,25 @@ class ExampleCampaignTest {
         assertThat(account.secretEnv()).isNull();
     }
 
+    private static final Path SES_ACCOUNT = CAMPAIGN.resolve("account-ses.properties");
+
+    @Test
+    void sesAccountFileHoldsOnlyExampleValues() {
+        List<String> problems = new ArrayList<>();
+
+        AccountFile account = AccountFile.read(SES_ACCOUNT, name -> null, problems);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.id()).isEqualTo("ses-main");
+        assertThat(account.transport()).isEqualTo("ses");
+        assertThat(account.from()).endsWith("@example.com");
+        assertThat(account.region()).isEqualTo("eu-central-1");
+        assertThat(account.accessKeyId()).isEqualTo("AKIAIOSFODNN7EXAMPLE");
+        assertThat(account.secretAccessKeyEnv()).isEqualTo("MAIL_SES_SECRET_ACCESS_KEY");
+        assertThat(account.sessionTokenEnv()).isNull();
+        assertThat(account.tenantId()).isNull();
+    }
+
     private static final Path DEV_ACCOUNT = Path.of("dev-account.properties");
     private static final Path DEV_SECRET_ACCOUNT = Path.of("dev-account-secret.properties");
     private static final Map<String, String> DEV_ENV = Map.of(

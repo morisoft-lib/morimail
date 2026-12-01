@@ -182,6 +182,35 @@ class SesEndToEndTest {
         assertNoCredentials(second, journal);
     }
 
+    @Test
+    void shippedExampleAccountSendsTheExampleCampaignThroughSes() throws IOException {
+        stubSend();
+        Path journal = root.resolve("journal.jsonl");
+
+        SampleFixtures.Run run = runLimited(Path.of("example-campaign", "account-ses.properties"), journal,
+                Map.of("MAIL_SES_SECRET_ACCESS_KEY", SECRET));
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactly(
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org accepted",
+                "[4/5] david@example.org accepted",
+                "[5/5] emma@example.org accepted",
+                "accepted 5, skipped 0, failed 0");
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(5);
+        for (LoggedRequest send : sends) {
+            assertThat(send.getHeader("authorization"))
+                    .startsWith("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/")
+                    .contains("/eu-central-1/ses/aws4_request");
+            assertThat(send.containsHeader("x-amz-security-token")).isFalse();
+        }
+        assertThat(Path.of("example-campaign", "journal.jsonl")).doesNotExist();
+        assertNoCredentials(run, journal);
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "")
