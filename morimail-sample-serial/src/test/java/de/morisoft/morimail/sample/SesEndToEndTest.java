@@ -1,7 +1,9 @@
 package de.morisoft.morimail.sample;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
@@ -13,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import de.morisoft.morimail.Mailer;
 import java.io.IOException;
@@ -42,6 +45,7 @@ class SesEndToEndTest {
     private static final String SEND_PATH = "/v2/email/outbound-emails";
     private static final String SECRET = "test-secret";
     private static final String TOKEN = "test-session-token+/=";
+    private static final String REQUEST_ID = "00000000-0000-0000-0000-000000000000";
     private static final String[] ADDRESSES = {"anna@example.org", "ben@example.org",
             "clara@example.org", "david@example.org", "emma@example.org"};
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -208,6 +212,93 @@ class SesEndToEndTest {
             assertThat(send.containsHeader("x-amz-security-token")).isFalse();
         }
         assertThat(Path.of("example-campaign", "journal.jsonl")).doesNotExist();
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
+    void transientFailureIsRetriedAndThenAccepted() throws IOException {
+        stubSend();
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(1)
+                .inScenario("retry").whenScenarioStateIs(Scenario.STARTED).willSetStateTo("recovered")
+                .willReturn(aResponse().withStatus(503)
+                        .withHeader("x-amzn-ErrorType", "ServiceUnavailable")
+                        .withHeader("Retry-After", "7")
+                        .withHeader("x-amzn-RequestId", REQUEST_ID)
+                        .withBody("{}")));
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        List<Duration> waits = new ArrayList<>();
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(credentials()), waits,
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactly(
+                "[1/5] anna@example.org transient, retry 1/3 in 7s",
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org accepted",
+                "[4/5] david@example.org accepted",
+                "[5/5] emma@example.org accepted",
+                "accepted 5, skipped 0, failed 0");
+        assertThat(waits).containsExactly(Duration.ofSeconds(7), Duration.ofSeconds(3),
+                Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ofSeconds(3));
+        assertThat(sendRequests()).hasSize(6);
+        List<JsonNode> lines = SampleFixtures.journalLines(journal);
+        assertThat(lines).hasSize(6);
+        assertThat(lines.get(0).get("outcome").asText()).isEqualTo("transient");
+        assertThat(lines.get(0).path("errorClass").asText()).isEqualTo("TransientMailException");
+        assertThat(lines.get(0).path("errorMessage").asText()).isEqualTo(
+                "SES SendEmail failed: HTTP 503, code ServiceUnavailable, request-id " + REQUEST_ID);
+        assertThat(lines.subList(1, 6)).allMatch(line -> line.get("outcome").asText().equals("accepted"));
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
+    void authFailureStopsTheRunWithExitThree() throws IOException {
+        stubSend();
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(1)
+                .withRequestBody(matchingJsonPath("$.Destination.ToAddresses[0]", equalTo("clara@example.org")))
+                .willReturn(aResponse().withStatus(403)
+                        .withHeader("x-amzn-ErrorType", "InvalidSignatureException")
+                        .withHeader("x-amzn-RequestId", REQUEST_ID)
+                        .withBody("{\"message\":\"Signature expired for newsletter@example.com\"}")));
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Path journal = root.resolve("rejected.jsonl");
+        String message = "AuthRequiredException: SES SendEmail failed: HTTP 403, "
+                + "code InvalidSignatureException, request-id " + REQUEST_ID;
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(credentials()), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.exit()).isEqualTo(3);
+        assertThat(run.outLines()).containsExactly(
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org failed: " + message,
+                "accepted 2, skipped 0, failed 1");
+        assertThat(run.errLines()).containsExactly("Stopped: " + message);
+        assertThat(run.out()).doesNotContain("Signature expired");
+        assertThat(run.err()).doesNotContain("Signature expired");
+        List<JsonNode> lines = SampleFixtures.journalLines(journal);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(0).get("email").asText()).isEqualTo("anna@example.org");
+        assertThat(lines.get(0).get("outcome").asText()).isEqualTo("accepted");
+        assertThat(lines.get(1).get("email").asText()).isEqualTo("ben@example.org");
+        assertThat(lines.get(1).get("outcome").asText()).isEqualTo("accepted");
+        assertThat(lines.get(2).get("email").asText()).isEqualTo("clara@example.org");
+        assertThat(lines.get(2).get("outcome").asText()).isEqualTo("failed");
+        assertThat(lines.get(2).path("errorClass").asText()).isEqualTo("AuthRequiredException");
+        assertThat(Files.readString(journal)).doesNotContain("Signature expired");
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(3);
+        for (LoggedRequest send : sends) {
+            assertThat(send.getBodyAsString()).doesNotContain("david@example.org")
+                    .doesNotContain("emma@example.org");
+        }
         assertNoCredentials(run, journal);
     }
 
