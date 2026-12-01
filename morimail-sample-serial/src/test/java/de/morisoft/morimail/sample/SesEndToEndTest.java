@@ -21,12 +21,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * CLI-19 to CLI-21: the sample sends the example campaign through an SES account, with WireMock as
@@ -84,6 +88,25 @@ class SesEndToEndTest {
         if (Files.exists(journal)) {
             assertThat(Files.readString(journal)).doesNotContain(SECRET).doesNotContain(TOKEN);
         }
+    }
+
+    private SampleFixtures.Run runLimited(Path account, Path journal, Map<String, String> env, String... more) {
+        List<String> args = new ArrayList<>(List.of("send", "--account", account.toString(),
+                "--campaign", Path.of("example-campaign").toString(), "--journal", journal.toString()));
+        args.addAll(List.of(more));
+        return SampleFixtures.run(factory(env), new ArrayList<>(), args.toArray(new String[0]));
+    }
+
+    private void assertPreflight(SampleFixtures.Run run, Path journal, String problem, String... absent) {
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(problem,
+                "Pre-flight failed with 1 problem(s); nothing was sent.");
+        for (String value : absent) {
+            assertThat(run.err()).doesNotContain(value);
+            assertThat(run.out()).doesNotContain(value);
+        }
+        assertThat(WireMock.getAllServeEvents()).isEmpty();
+        assertThat(journal).doesNotExist();
     }
 
     @Test
@@ -157,5 +180,96 @@ class SesEndToEndTest {
         assertThat(SampleFixtures.journalLines(journal)).hasSize(5);
         assertThat(campaign.resolve("journal.jsonl")).doesNotExist();
         assertNoCredentials(second, journal);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "")
+    void missingSecretIsAPreflightProblem(String value) throws IOException {
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Map<String, String> env = new HashMap<>();
+        env.put("MAIL_SES_SECRET_ACCESS_KEY", value);
+        env.put("MAIL_SES_SESSION_TOKEN", TOKEN);
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), env);
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: secretAccessKeyEnv: the environment variable it names is not set or is empty");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "")
+    void missingSessionTokenIsAPreflightProblem(String value) throws IOException {
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Map<String, String> env = new HashMap<>();
+        env.put("MAIL_SES_SECRET_ACCESS_KEY", SECRET);
+        env.put("MAIL_SES_SESSION_TOKEN", value);
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), env);
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: sessionTokenEnv: the environment variable it names is not set or is empty");
+    }
+
+    @Test
+    void secretValueInSecretAccessKeyEnvGetsAHint() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT
+                .replace("sessionTokenEnv=MAIL_SES_SESSION_TOKEN\n", "")
+                .replace("secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY",
+                        "secretAccessKeyEnv=Sentinel/secret+9c1e"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), Map.of());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: secretAccessKeyEnv: the environment variable it names is not set or is empty; "
+                        + "secretAccessKeyEnv names an environment variable, it does not hold the secret itself",
+                "Sentinel/secret+9c1e");
+    }
+
+    @Test
+    void tokenValueInSessionTokenEnvGetsAHint() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT.replace(
+                "sessionTokenEnv=MAIL_SES_SESSION_TOKEN", "sessionTokenEnv=Sentinel/token+9c1e"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"),
+                Map.of("MAIL_SES_SECRET_ACCESS_KEY", SECRET));
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: sessionTokenEnv: the environment variable it names is not set or is empty; "
+                        + "sessionTokenEnv names an environment variable, it does not hold the session token itself",
+                "Sentinel/token+9c1e");
+    }
+
+    @Test
+    void badRegionIsAPreflightProblemWithoutTheValue() throws IOException {
+        Path account = SampleFixtures.writeAccount(root,
+                SES_ACCOUNT.replace("region=eu-central-1", "region=Sentinel.region.9c1e"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), credentials());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: option region must be a region name such as eu-central-1",
+                "Sentinel.region.9c1e");
+    }
+
+    @Test
+    void sesLimitViolationIsReportedInPreflight() throws IOException {
+        Path campaign = SampleFixtures.writeCampaign(root, SampleFixtures.THREE_ROWS);
+        Files.writeString(campaign.resolve("attachments").resolve("setup.bat"), "echo example");
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(credentials()), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign", campaign.toString(),
+                "--journal", journal.toString());
+
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(
+                "mailer.validate rejected the mail: attachment setup.bat: SES does not accept the file "
+                        + "extension .bat (AWS list of unsupported attachment types) (all 3 rows)",
+                "Pre-flight failed with 1 problem(s); nothing was sent.");
+        assertThat(WireMock.getAllServeEvents()).isEmpty();
+        assertThat(journal).doesNotExist();
     }
 }

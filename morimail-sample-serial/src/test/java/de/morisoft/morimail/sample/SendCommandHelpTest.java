@@ -20,4 +20,13 @@ class SendCommandHelpTest {
         assertThat(flat).contains("sent mails keep cid:");
         assertThat(usage).doesNotContain("%");
     }
+
+    @Test
+    void sendUsageNamesTheSesTransport() {
+        String usage = SerialMail.commandLine(SerialMail::realMailer, sleep -> { }, name -> null)
+                .getSubcommands().get("send").getUsageMessage(CommandLine.Help.Ansi.OFF);
+        String flat = usage.replaceAll("\\s+", " ");
+
+        assertThat(flat).contains("transport=ses", "Amazon SES", "Microsoft Graph");
+    }
 }

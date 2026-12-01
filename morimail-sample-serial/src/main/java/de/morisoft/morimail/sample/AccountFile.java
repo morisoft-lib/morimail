@@ -96,8 +96,11 @@ record AccountFile(String id, String transport, String tenantId, String clientId
             require(name, "region", account.region, problems);
             require(name, "accessKeyId", account.accessKeyId, problems);
             require(name, "secretAccessKeyEnv", account.secretAccessKeyEnv, problems);
-        } else {
+        } else if (account.transport.equals("graph")) {
             requireGraph(name, account, problems);
+        } else {
+            require(name, "from", account.from, problems);
+            problems.add(name + ": key 'transport' must be graph or ses");
         }
         return unresolved ? null : account;
     }

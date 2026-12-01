@@ -28,6 +28,13 @@ class AccountFileTest {
             "from=newsletter@example.com") + "\n";
     private static final String CERTIFICATE =
             "certificate.path=certs/test.p12\ncertificate.passwordEnv=MAIL_CERT_PASSWORD\n";
+    private static final String SES = String.join("\n",
+            "account.id=ses-main",
+            "transport=ses",
+            "from=newsletter@example.com",
+            "region=eu-central-1",
+            "accessKeyId=AKIAIOSFODNN7EXAMPLE",
+            "secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY") + "\n";
 
     @TempDir
     Path root;
@@ -104,6 +111,95 @@ class AccountFileTest {
                 .reduce("", (all, line) -> all + line + "\n"));
 
         assertThat(problems).containsExactly("account.properties: missing key '" + key + "'");
+    }
+
+    @Test
+    void transportAbsentOrBlankMeansGraph() throws IOException {
+        assertThat(read(ACCOUNT).transport()).isEqualTo("graph");
+        assertThat(read(ACCOUNT + "transport=   \n").transport()).isEqualTo("graph");
+        assertThat(read(ACCOUNT + "transport=graph\n").transport()).isEqualTo("graph");
+
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void sesFormIsEnough() throws IOException {
+        AccountFile account = read(SES);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.transport()).isEqualTo("ses");
+        assertThat(account.region()).isEqualTo("eu-central-1");
+        assertThat(account.accessKeyId()).isEqualTo("AKIAIOSFODNN7EXAMPLE");
+        assertThat(account.secretAccessKeyEnv()).isEqualTo("MAIL_SES_SECRET_ACCESS_KEY");
+        assertThat(account.sessionTokenEnv()).isNull();
+        assertThat(account.tenantId()).isNull();
+        assertThat(read(SES + "sessionTokenEnv=MAIL_SES_SESSION_TOKEN\n").sessionTokenEnv())
+                .isEqualTo("MAIL_SES_SESSION_TOKEN");
+        assertThat(problems).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"account.id", "from", "region", "accessKeyId", "secretAccessKeyEnv"})
+    void missingSesKeyIsAProblem(String key) throws IOException {
+        read(SES.lines().filter(line -> !line.startsWith(key + "=")).reduce("",
+                (all, line) -> all + line + "\n"));
+
+        assertThat(problems).containsExactly("account.properties: missing key '" + key + "'");
+    }
+
+    @Test
+    void unknownTransportStopsPreflightWithoutItsValue() throws IOException {
+        String content = "account.id=main\ntransport=" + SENTINEL + "\nfrom=newsletter@example.com\n";
+        Path account = SampleFixtures.writeAccount(root, content);
+        Path campaign = SampleFixtures.writeCampaign(root, THREE_ROWS);
+
+        AccountFile.read(account, name -> null, problems);
+        SampleFixtures.Run run = SampleFixtures.run(a -> {
+            throw new AssertionError("an unknown transport must not build a Mailer");
+        }, new ArrayList<>(), "send", "--account", account.toString(), "--campaign",
+                campaign.toString());
+
+        assertThat(problems).containsExactly("account.properties: key 'transport' must be graph or ses");
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(
+                "account.properties: key 'transport' must be graph or ses",
+                "Pre-flight failed with 1 problem(s); nothing was sent.");
+        assertThat(run.err()).doesNotContain(SENTINEL);
+        assertThat(run.out()).doesNotContain(SENTINEL);
+    }
+
+    @Test
+    void transportValuesAreMatchedExactly() throws IOException {
+        read(SES.replace("transport=ses", "transport=SES"));
+
+        assertThat(problems).containsExactly("account.properties: key 'transport' must be graph or ses");
+    }
+
+    @Test
+    void otherTransportKeysAreIgnored() throws IOException {
+        read(SES + "tenantId=" + ZERO_GUID + "\nclientId=" + ZERO_GUID
+                + "\nsecretEnv=MAIL_CLIENT_SECRET\n" + CERTIFICATE);
+        read(ACCOUNT + "region=eu-central-1\naccessKeyId=AKIAIOSFODNN7EXAMPLE\n"
+                + "secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY\n");
+
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void secretEnvTypoInAnSesFileNamesTheSesKey() throws IOException {
+        read(SES.replace("secretAccessKeyEnv=", "secretEnv="));
+
+        assertThat(problems).containsExactly("account.properties: missing key 'secretAccessKeyEnv'");
+    }
+
+    @Test
+    void accessKeyIdReferenceIsExpanded() throws IOException {
+        AccountFile account = read(SES.replace("accessKeyId=AKIAIOSFODNN7EXAMPLE",
+                "accessKeyId=${MORIMAIL_TEST_ACCESS_KEY_ID}"),
+                Map.of("MORIMAIL_TEST_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE"));
+
+        assertThat(problems).isEmpty();
+        assertThat(account.accessKeyId()).isEqualTo("AKIAIOSFODNN7EXAMPLE");
     }
 
     @Test
