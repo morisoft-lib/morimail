@@ -2,10 +2,12 @@ package de.morisoft.morimail.sample;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
-/** Checks that the send usage text describes the campaign directory and the inline rules. */
+/** Checks the usage text of the commands and that a help request prints it and exits 0. */
 class SendCommandHelpTest {
 
     @Test
@@ -28,5 +30,37 @@ class SendCommandHelpTest {
         String flat = usage.replaceAll("\\s+", " ");
 
         assertThat(flat).contains("transport=ses", "Amazon SES", "Microsoft Graph");
+    }
+
+    @Test
+    void sendHelpPrintsTheUsageAndExitsZero() {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        CommandLine cli = SerialMail.commandLine(SerialMail::realMailer, sleep -> { }, name -> null);
+        cli.setOut(new PrintWriter(out));
+        cli.setErr(new PrintWriter(err));
+
+        int exit = cli.execute("send", "--help");
+
+        assertThat(exit).isEqualTo(0);
+        assertThat(out.toString().replaceAll("\\s+", " "))
+                .contains("transport=ses", "Amazon SES", "Exit codes:");
+        assertThat(err.toString()).isEmpty();
+    }
+
+    @Test
+    void topLevelHelpPrintsTheUsageAndExitsZero() {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        CommandLine cli = SerialMail.commandLine(SerialMail::realMailer, sleep -> { }, name -> null);
+        cli.setOut(new PrintWriter(out));
+        cli.setErr(new PrintWriter(err));
+
+        int exit = cli.execute("--help");
+
+        assertThat(exit).isEqualTo(0);
+        assertThat(out.toString().replaceAll("\\s+", " "))
+                .contains("Sends one templated mail per CSV row", "send");
+        assertThat(err.toString()).isEmpty();
     }
 }

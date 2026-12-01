@@ -57,6 +57,9 @@ final class SendCommand implements Callable<Integer> {
     @Spec
     CommandSpec spec;
 
+    @Option(names = {"-h", "--help"}, usageHelp = true, description = "Print this usage and exit.")
+    boolean help;
+
     @Option(names = "--account", required = true, paramLabel = "FILE",
             description = "The account.properties file. With transport=ses it sends through "
                     + "Amazon SES; without a transport key it sends through Microsoft Graph.")

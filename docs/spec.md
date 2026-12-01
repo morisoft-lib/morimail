@@ -317,6 +317,8 @@ serial-mail send
   [--journal ./campaign/journal.jsonl]
 ```
 
+`serial-mail --help` and `serial-mail send --help` (or `-h`) print the usage and exit with 0.
+
 ### 8.3 Behaviour
 
 1. Read the account file, build the token provider, the account and the `Mailer`. Read the template and CSV.
