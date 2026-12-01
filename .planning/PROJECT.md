@@ -63,15 +63,14 @@ A consumer can send one templated mail with attachments through Microsoft Graph 
 
 - ✓ v0.2.0 tech-debt cleanup: `<` ends a `cid:` id in the core, the sample and the helper; the echoed id is cleaned of control, separator and format characters; webp, bmp and svg resolve in both type tables; sample pre-flight validates every row's mail through the transport, not only the first — v0.2.0 Phase 9 (ships with 0.3.0)
 
+- ✓ SES transport: built-in `ses` transport (SES v2 `SendEmail`, Simple content, HTML and text, attachments, `INLINE` images by bare content ID) with hand-written SigV4 on the JDK, limits in `validate`, and errors mapped to transient / permanent / auth-required; accepted by real SES in the owner's live run on 2026-12-01 — v0.3.0 Phase 10 (SIGV-01..03, SES-01..09)
+
 Everything above this line except the Phase 5 to 9 entries shipped in v0.1.0 (released 2026-11-22, `de.morisoft:morimail:0.1.0` on Maven Central).
 
 ### Active
 
 v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
 
-- [ ] SES transport (SES v2 `SendEmail`, Simple content, attachments and inline images) built in, registered in the explicit built-in list
-- [ ] AWS SigV4 request signing on the JDK with access key, secret key and optional session token
-- [ ] SES limits and error mapping to transient / permanent / auth-required
 - [ ] Sample CLI sends a campaign through an SES account
 - [ ] `docs/ses-setup.md` and an owner-run live test
 
@@ -140,6 +139,7 @@ v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
 | Release deploys in `docs/release.md` are chained behind `grep -- -SNAPSHOT ...; [ $? -eq 1 ] &&` | A SNAPSHOT deploy uploads to Central's snapshots repository (the 401 in Phase 8 UAT); the guard also stops on a grep error (review WR-01) | ✓ Good — G-08-2 closed, re-verified (Phase 8) |
 | `<` ends a `cid:` id, with the same pattern copied into the sample and the helper and pinned equal by tests | `<p>cid:logo</p>` must refer to `logo`; one rule in three places, each guarded by a `cidPatternAgreesWithTheCore` test | ✓ Good (Phase 9) |
 | Sample pre-flight runs the transport's `validate` on every row's mail and groups messages | A later row with a larger body could pass pre-flight and fail at send time | ✓ Good — proven with the real Graph transport (Phase 9); output noise is WR-01 |
+| SES 401 or 403 with no known error type maps to `AuthRequiredException`, not permanent | Almost always bad credentials or permissions, so "fix credentials" is the useful answer; deviates from SES-07's "other 4xx are permanent" for these two statuses only | ✓ Good — owner decision A3, Phase 10 UAT (2026-12-01); SES-07 wording to follow in Phase 11 |
 | Helper content IDs compared case-insensitively, core IDs case-sensitively | The helper derives IDs from file names (`Logo.png` then `logo.png` gives `logo-2`); the core keeps the 0.2.0 behaviour | — Pending — revisit after a live test (05 IN-03) |
 
 ## Evolution
@@ -160,4 +160,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-30 at v0.3.0 milestone start*
+*Last updated: 2026-12-01 after Phase 10*

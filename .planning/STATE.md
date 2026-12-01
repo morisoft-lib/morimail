@@ -2,44 +2,44 @@
 gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Amazon SES Support
-current_phase: 10
-current_phase_name: SES Transport
-status: verifying
-stopped_at: Phase 10 context gathered
-last_updated: "2026-11-30T17:11:31.956Z"
-last_activity: 2026-11-30
-last_activity_desc: Phase 10 execution started
-state_head: 1e256eff58383466e8bf8c7c894b265cf07db947
+current_phase: 11
+current_phase_name: Live Findings and SES in the Serial-Mail Sample
+status: planning
+stopped_at: Phase 10 complete, ready to plan Phase 11
+last_updated: "2026-12-01T06:31:37.944Z"
+last_activity: 2026-12-01
+last_activity_desc: Phase 10 complete, transitioned to Phase 11
+state_head: 56d4d8e248c1076d3dea6266955ea027ed02c54f
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
   completed_plans: 4
-  percent: 0
+  percent: 33
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-30 at v0.3.0 milestone start)
+See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Phase 10 — SES Transport
+**Current focus:** Phase 11 — Live Findings and SES in the Serial-Mail Sample
 
 ## Current Position
 
-Phase: 10 (SES Transport) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-11-30 — Phase 10 execution started
+Phase: 11 — Live Findings and SES in the Serial-Mail Sample
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-01 — Phase 10 complete, transitioned to Phase 11
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 36
+- Total plans completed: 40
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -56,6 +56,7 @@ Progress: [░░░░░░░░░░] 0%
 | 07 | 4 | - | - |
 | 08 | 3 | - | - |
 | 09 | 3 | - | - |
+| 10 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -126,8 +127,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Checkpoint]: Hard stop after Phase 10. Phases 11 and 12 wait for the owner's `LiveSesTest` report (REQUIREMENTS.md default 8).
-- [Phase 10]: The SES error table, the 40,000,000-byte boundary, non-ASCII display names, the inline content-ID form and the request-id and error-type header names are research hypotheses until the owner's live run.
+- [Phase 10]: Owner's `LiveSesTest` run on 2026-12-01 (the hard-stop report, now delivered; details in 10-UAT.md): plain, umlaut, PDF and inline sends accepted; wrong secret -> 403 `InvalidSignatureException` -> auth-required; unverified sender -> 400 `MessageRejected` -> permanent; request id arrives in `x-amzn-RequestId`; a 29,980,000-byte attachment was accepted in about 1 s. Still unconfirmed live: `SignatureDoesNotMatch`, throttling, the 40,000,000-byte boundary, `AccessDeniedException`. Phase 11 applies these and aligns SES-07's wording with decision A3 (unknown 401/403 -> auth-required).
 - [Phase 3]: Live test done: PS256 accepted, 403/404 rows confirmed, size limits are binary MiB. Still unverified live: `from` display name, shared mailbox as sender, out-of-scope RBAC, `MailboxNotEnabledForRESTAPI`, mailbox 401 (WireMock-covered only).
 - [Checkpoint]: Owner confirmed `LICENSE` holder, `SECURITY.md` contact, `Co-Authored-By` trailer and the 20/min rate (Phase 3 UAT). The `saveToSentItems` default in the sample is still unconfirmed.
 - [Phase 02]: The journal has no exclusive lock, so two concurrent runs on one campaign can double-send (review IN-06, left out under Rule 0); `attachments/` skips only dot-files, so `Thumbs.db`/`desktop.ini` are still attached. Phase 6 applied the same rule to `inline/` (dot-files skipped); `Thumbs.db` in `inline/` fails pre-flight as a non-image file.
@@ -158,10 +158,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T15:03:28.740Z
-Stopped at: Phase 10 context gathered
-Resume file: .planning/phases/10-ses-transport/10-CONTEXT.md
+Last session: 2026-12-01T06:55:00Z
+Stopped at: Phase 10 complete (UAT 5/5 passed), ready to plan Phase 11
+Resume file: None
 
 ## Operator Next Steps
 
-- Approve the v0.3.0 roadmap, then discuss Phase 10 with `/gsd-discuss-phase 10`
+- Plan Phase 11 with `/gsd-plan-phase 11` (or `/gsd-discuss-phase 11` first)

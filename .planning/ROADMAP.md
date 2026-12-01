@@ -50,7 +50,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 **Milestone Goal:** A consumer can send the same templated mail (attachments and inline images included) through Amazon SES instead of Graph by changing only the account, and gets the same transient / permanent / auth-required error categories back.
 
-- [ ] **Phase 10: SES Transport** - Built-in `ses` transport: SigV4 signing on the JDK, account options, the SES v2 `SendEmail` body (HTML and text, attachments, inline images), SES limits in `validate` and the error mapping, all proven offline. Ships `LiveSesTest` and ends at the owner's live-test STOP.
+- [x] **Phase 10: SES Transport** - Built-in `ses` transport: SigV4 signing on the JDK, account options, the SES v2 `SendEmail` body (HTML and text, attachments, inline images), SES limits in `validate` and the error mapping, all proven offline. Ships `LiveSesTest` and ends at the owner's live-test STOP. (completed 2026-12-01)
 - [ ] **Phase 11: Live Findings and SES in the Serial-Mail Sample** - Error mapping and limits corrected from the owner's live run, then `transport=ses` in `account.properties` with secrets read from named environment variables, proven end to end against WireMock
 - [ ] **Phase 12: SES Docs** - `docs/ses-setup.md` from an empty AWS account to a sent campaign, and the spec, `docs/architecture.md` and README describing the SES transport with a live-status column
 
@@ -90,7 +90,7 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 
      A stub body that holds an address, an ARN and something that looks like a canonical request leaves none of them in the failure message. The message carries only the HTTP status, the cleaned error type and the request id.
   5. The Javadoc of the SES provider and the SES transport states that they are safe for concurrent use. The core, `graph` and `entra` packages are unchanged except for the built-in list line and the import-rule test. That test now also keeps `ses` apart from `graph` and `entra`, and it was seen red once before being trusted. `./mvnw verify` is green offline. `LiveSesTest` (tag `live`, run with `-Plive`, configured through environment variables) is skipped by default and ready for the owner. It covers a plain send, an umlaut subject and display name, a PDF attachment and an inline image.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
@@ -189,6 +189,6 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 7. HTML Image Helper Module | v0.2.0 | 4/4 | Complete | 2026-11-23 |
 | 8. Docs and Release Readiness | v0.2.0 | 3/3 | Complete | 2026-11-23 |
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
-| 10. SES Transport | v0.3.0 | 4/4 | In Progress | - |
+| 10. SES Transport | v0.3.0 | 4/4 | Complete    | 2026-12-01 |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 0/TBD | Not started | - |
 | 12. SES Docs | v0.3.0 | 0/TBD | Not started | - |
