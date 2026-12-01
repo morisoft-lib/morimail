@@ -5,16 +5,16 @@ milestone_name: Amazon SES Support
 current_phase: 11
 current_phase_name: Live Findings and SES in the Serial-Mail Sample
 status: executing
-stopped_at: Completed 11-01-PLAN.md
-last_updated: "2026-12-01T08:09:50.248Z"
+stopped_at: Completed 11-02-PLAN.md
+last_updated: "2026-12-01T08:15:12.080Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 11 execution started
-state_head: 9fd96ba6c024deef094d6778bb4dc0e87d524b56
+state_head: 477e4569e86283e26b6333b137de7c9d86868c63
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 7
-  completed_plans: 5
+  completed_plans: 6
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 ## Current Position
 
 Phase: 11 (Live Findings and SES in the Serial-Mail Sample) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 11 execution started
 
@@ -104,6 +104,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P02 | 15 min | 2 tasks | 3 files |
 | Phase 09 P03 | about 15 min | 2 tasks | 5 files |
 | Phase 11 P01 | 3 min | 2 tasks | 4 files |
+| Phase 11 P02 | 4 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -122,6 +123,8 @@ v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milest
 - [v0.3.0 requirements]: REQUIREMENTS.md defaults 1-8 accepted by the owner on 2026-11-30, all correctable after the live test (AccessDenied → sender-rejected, MessageRejected → permanent by name, throttling → transient by name, blocked extensions in `validate`, public `baseUrl`, HTTP/1.1 forced, literal `accessKeyId` in the sample with secrets by environment variable name, hard stop after the transport phase).
 - [v0.3.0 roadmap]: Three phases (coarse). The research's signer, provider and transport phases are merged into Phase 10. TEST-04 closes in Phase 11 after the live run. Phase 10 writes `LiveSesTest`.
 - [Phase 11]: 11-01: the live SES run needs no mapping or limit change; findings recorded row by row in 11-LIVE-FINDINGS.md, SES-07 aligned with A3, SesTransport changed in comments only
+- [Phase 11]: 11-02: sessionTokenEnv key absent means no token; key present but naming an unset or empty variable fails pre-flight (open for the owner to confirm)
+- [Phase 11]: 11-02: transport values matched exactly (graph, ses); anything else, including SES in capitals, stops pre-flight with a value-free message
 
 ### Pending Todos
 
@@ -160,8 +163,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-01T08:09:50.064Z
-Stopped at: Completed 11-01-PLAN.md
+Last session: 2026-12-01T08:15:11.906Z
+Stopped at: Completed 11-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

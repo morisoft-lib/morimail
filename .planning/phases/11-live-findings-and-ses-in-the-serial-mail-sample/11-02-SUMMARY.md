@@ -77,7 +77,7 @@ status: complete
 ## Tests
 
 - Sample module: 201 tests (was 180 before this plan), 0 failures. Full offline verify after Task 2: library 529, 71, sample 201, `BUILD SUCCESS`. After Task 1: 529 + 71 + 180, `BUILD SUCCESS`.
-- Task 2 tests red before the implementation step: `AccountFileTest.unknownTransportStopsPreflightWithoutItsValue`, `AccountFileTest.transportValuesAreMatchedExactly` (an extra case added by this run) and `SendCommandHelpTest.sendUsageNamesTheSesTransport`. 39 + 2 + 50 tests ran in that red run, 3 failures.
+- Task 2 tests red before the implementation step: `AccountFileTest.unknownTransportStopsPreflightWithoutItsValue`, `AccountFileTest.transportValuesAreMatchedExactly` (an extra case added by this run) and `SendCommandHelpTest.sendUsageNamesTheSesTransport`. 50 tests ran in that red run (AccountFileTest 39, SendCommandHelpTest 2, SesEndToEndTest the rest), 3 failures.
 - Regression guards (green before the implementation step, because Task 1 already built them): `transportAbsentOrBlankMeansGraph`, `sesFormIsEnough`, `missingSesKeyIsAProblem`, `otherTransportKeysAreIgnored`, `secretEnvTypoInAnSesFileNamesTheSesKey`, `accessKeyIdReferenceIsExpanded` and the six SES pre-flight cases in SesEndToEndTest.
 
 ## Seeded defect (owner rule: a gate seen red)
