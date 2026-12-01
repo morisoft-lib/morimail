@@ -219,6 +219,46 @@ class ExampleCampaignTest {
         assertThat(factoryCalls).hasValue(0);
     }
 
+    private static final Path DEV_SES_ACCOUNT = Path.of("dev-account-ses.properties");
+    private static final Map<String, String> DEV_SES_ENV = Map.of(
+            "MORIMAIL_DEV_SES_REGION", "eu-central-1",
+            "MORIMAIL_DEV_SES_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE",
+            "MORIMAIL_DEV_SES_FROM", "sender@example.com");
+
+    @Test
+    void devSesAccountFileReadsTheDevelopmentVariables() {
+        List<String> problems = new ArrayList<>();
+
+        AccountFile account = AccountFile.read(DEV_SES_ACCOUNT, DEV_SES_ENV::get, problems);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.id()).isEqualTo("ses-dev");
+        assertThat(account.transport()).isEqualTo("ses");
+        assertThat(account.region()).isEqualTo("eu-central-1");
+        assertThat(account.accessKeyId()).isEqualTo("AKIAIOSFODNN7EXAMPLE");
+        assertThat(account.from()).isEqualTo("sender@example.com");
+        assertThat(account.secretAccessKeyEnv()).isEqualTo("MORIMAIL_DEV_SES_SECRET_ACCESS_KEY");
+        assertThat(account.sessionTokenEnv()).isNull();
+    }
+
+    @Test
+    void devSesAccountDryRunNamesEveryUnsetVariable() {
+        SampleFixtures.Run run = SampleFixtures.run(a -> {
+            throw new AssertionError("a dry run must not build a Mailer");
+        }, new ArrayList<>(), "send", "--dry-run", "--account", DEV_SES_ACCOUNT.toString(),
+                "--campaign", CAMPAIGN.toString(), "--out", root.resolve("out").toString());
+
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(
+                "dev-account-ses.properties: key 'from' uses ${MORIMAIL_DEV_SES_FROM}, "
+                        + "which is not set or is blank",
+                "dev-account-ses.properties: key 'region' uses ${MORIMAIL_DEV_SES_REGION}, "
+                        + "which is not set or is blank",
+                "dev-account-ses.properties: key 'accessKeyId' uses ${MORIMAIL_DEV_SES_ACCESS_KEY_ID}, "
+                        + "which is not set or is blank",
+                "Pre-flight failed with 3 problem(s); nothing was sent.");
+    }
+
     @Test
     void devSecretAccountFileReadsTheDevelopmentVariables() {
         List<String> problems = new ArrayList<>();
