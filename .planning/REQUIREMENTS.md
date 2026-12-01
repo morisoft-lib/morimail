@@ -39,7 +39,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 
 ### Live test (TEST)
 
-- [ ] **TEST-04**: The owner can run `LiveSesTest` (tag `live`, `-Plive`) covering a plain send, an umlaut subject and display name, a PDF attachment and an inline image; after the owner's run, the error table and limits are corrected from the live results
+- [x] **TEST-04**: The owner can run `LiveSesTest` (tag `live`, `-Plive`) covering a plain send, an umlaut subject and display name, a PDF attachment and an inline image; after the owner's run, the error table and limits are corrected from the live results
 
 ## Defaults settled at requirement time (correctable)
 
@@ -97,7 +97,7 @@ Which phases cover which requirements. Filled by the roadmapper.
 | CLI-21 | Phase 11 | Pending |
 | DOCS-08 | Phase 12 | Pending |
 | DOCS-09 | Phase 12 | Pending |
-| TEST-04 | Phase 11 | Pending |
+| TEST-04 | Phase 11 | Complete |
 
 **Coverage:**
 - v0.3.0 requirements: 18 total (first counted as 17; the list holds 18 IDs)

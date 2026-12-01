@@ -147,11 +147,11 @@ Phases 11 and 12 start from this report. A rejected signature, or a correction t
   2. An `account.properties` with `transport=ses`, `region`, a literal `accessKeyId`, `secretAccessKeyEnv` and an optional `sessionTokenEnv` sends the example campaign through SES against WireMock. A rerun sends nothing, a transient failure is retried, and an auth failure stops the run with exit 3. An existing Graph account file without a `transport` key works unchanged.
   3. Pre-flight stops with exit 2 when a named environment variable is missing or an SES key is bad. The message names the key or the variable and never a value. A row that breaks an SES limit from `validate` is reported in the same pre-flight.
   4. No secret and no session token appears in any output of the end-to-end run. The example and dev SES account files and the `.env.sample` entries ship. They use AWS's documented example key ID and contain no real value.
-**Plans**: 3 plans
+**Plans**: 1/3 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 11-01-PLAN.md — SES live findings recorded row by row for Phase 12 (live-confirmed or WireMock-only), SES-07 and Phase 10 criterion 4 aligned with decision A3, stale SesTransport comments updated (TEST-04)
+- [x] 11-01-PLAN.md — SES live findings recorded row by row for Phase 12 (live-confirmed or WireMock-only), SES-07 and Phase 10 criterion 4 aligned with decision A3, stale SesTransport comments updated (TEST-04)
 
 **Wave 2** *(blocked on 11-01: shared build directory and git index)*
 - [ ] 11-02-PLAN.md — `transport=ses` in the sample's account file: the example campaign through SES on WireMock with rerun, then the SES pre-flight checks and `--help` (CLI-19, CLI-20)
@@ -202,5 +202,5 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 8. Docs and Release Readiness | v0.2.0 | 3/3 | Complete | 2026-11-23 |
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
 | 10. SES Transport | v0.3.0 | 4/4 | Complete    | 2026-12-01 |
-| 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 0/TBD | Not started | - |
+| 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 1/3 | In Progress | - |
 | 12. SES Docs | v0.3.0 | 0/TBD | Not started | - |
