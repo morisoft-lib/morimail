@@ -151,9 +151,11 @@ Phases 11 and 12 start from this report. A rejected signature, or a correction t
 Plans:
 **Wave 1**
 - [ ] 11-01-PLAN.md — SES live findings recorded row by row for Phase 12 (live-confirmed or WireMock-only), SES-07 and Phase 10 criterion 4 aligned with decision A3, stale SesTransport comments updated (TEST-04)
+
+**Wave 2** *(blocked on 11-01: shared build directory and git index)*
 - [ ] 11-02-PLAN.md — `transport=ses` in the sample's account file: the example campaign through SES on WireMock with rerun, then the SES pre-flight checks and `--help` (CLI-19, CLI-20)
 
-**Wave 2** *(blocked on 11-02)*
+**Wave 3** *(blocked on 11-02)*
 - [ ] 11-03-PLAN.md — Shipped `account-ses.properties`, `dev-account-ses.properties` and `.env.sample` SES entries; retry, auth stop (exit 3) and credential hygiene end to end (CLI-21)
 
 **UI hint**: no
