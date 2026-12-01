@@ -51,7 +51,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Milestone Goal:** A consumer can send the same templated mail (attachments and inline images included) through Amazon SES instead of Graph by changing only the account, and gets the same transient / permanent / auth-required error categories back.
 
 - [x] **Phase 10: SES Transport** - Built-in `ses` transport: SigV4 signing on the JDK, account options, the SES v2 `SendEmail` body (HTML and text, attachments, inline images), SES limits in `validate` and the error mapping, all proven offline. Ships `LiveSesTest` and ends at the owner's live-test STOP. (completed 2026-12-01)
-- [ ] **Phase 11: Live Findings and SES in the Serial-Mail Sample** - Error mapping and limits corrected from the owner's live run, then `transport=ses` in `account.properties` with secrets read from named environment variables, proven end to end against WireMock
+- [x] **Phase 11: Live Findings and SES in the Serial-Mail Sample** - Error mapping and limits corrected from the owner's live run, then `transport=ses` in `account.properties` with secrets read from named environment variables, proven end to end against WireMock (completed 2026-12-01)
 - [ ] **Phase 12: SES Docs** - `docs/ses-setup.md` from an empty AWS account to a sent campaign, and the spec, `docs/architecture.md` and README describing the SES transport with a live-status column
 
 > **HARD STOP between Phase 10 and Phase 11 (owner live test, REQUIREMENTS.md default 8).** When Phase 10 is verified and committed, report to the owner and stop. Claude does not run the live test and sends no real mail. The owner runs `LiveSesTest` with `-Plive` and reports sanitised results. Phases 11 and 12 do not start before that report. See the checkpoint block under Phase 10.
@@ -147,7 +147,7 @@ Phases 11 and 12 start from this report. A rejected signature, or a correction t
   2. An `account.properties` with `transport=ses`, `region`, a literal `accessKeyId`, `secretAccessKeyEnv` and an optional `sessionTokenEnv` sends the example campaign through SES against WireMock. A rerun sends nothing, a transient failure is retried, and an auth failure stops the run with exit 3. An existing Graph account file without a `transport` key works unchanged.
   3. Pre-flight stops with exit 2 when a named environment variable is missing or an SES key is bad. The message names the key or the variable and never a value. A row that breaks an SES limit from `validate` is reported in the same pre-flight.
   4. No secret and no session token appears in any output of the end-to-end run. The example and dev SES account files and the `.env.sample` entries ship. They use AWS's documented example key ID and contain no real value.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -202,5 +202,5 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 8. Docs and Release Readiness | v0.2.0 | 3/3 | Complete | 2026-11-23 |
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
 | 10. SES Transport | v0.3.0 | 4/4 | Complete    | 2026-12-01 |
-| 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | In Progress | - |
+| 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete    | 2026-12-01 |
 | 12. SES Docs | v0.3.0 | 0/TBD | Not started | - |
