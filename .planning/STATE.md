@@ -6,10 +6,10 @@ current_phase: 12
 current_phase_name: SES Docs
 status: planning
 stopped_at: Phase 11 complete, ready to plan Phase 12
-last_updated: "2026-12-01T08:27:32.231Z"
+last_updated: "2026-12-01T10:50:47.732Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: 59ab8f58b65ce84600f6d58641bab9e41b46d5a7
+state_head: e4159a77f6c04d2e0b108498cadfaca12f89f4cf
 progress:
   total_phases: 3
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 Phase: 12 — SES Docs
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-01 — Phase 11 complete, transitioned to Phase 12
+Last activity: 2026-12-01 - Completed quick task 261201-etc: Give the serial-mail CLI a real --help option (found in phase 11 UAT)
 
 Progress: [███████░░░] 67%
 
@@ -150,6 +150,7 @@ None yet.
 | 2 | Hints in .env.sample on where to find or create each MORIMAIL_DEV_* value | 2026-11-24 | a87f771 | — |
 | 3 | Build the morimail test-jar even with -Dmaven.test.skip=true, so a fresh clone builds | 2026-11-24 | 940d6d0 | — |
 | 261124-my2 | Two dev account files (certificate, secret) instead of a toggle, plus a hint when secretEnv holds a value | 2026-11-24 | b49dc7a | [261124-my2-dev-account-files-without-toggles-plus-a](./quick/261124-my2-dev-account-files-without-toggles-plus-a/) |
+| 261201-etc | Give the serial-mail CLI a real --help option (found in phase 11 UAT) | 2026-12-01 | e4159a7 | [261201-etc-give-the-serial-mail-cli-a-real-help-opt](./quick/261201-etc-give-the-serial-mail-cli-a-real-help-opt/) |
 
 ### Roadmap Evolution
 
