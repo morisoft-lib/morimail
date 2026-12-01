@@ -85,6 +85,7 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
   4. One WireMock stub per error-table row proves the mapping. The SES error type decides first (`x-amzn-ErrorType`, then `__type`, then `code`), and the status class is the fallback:
      - throttling, 5xx and network failures are transient, with `retryAfter` when SES sends `Retry-After`
      - bad or expired credentials, signature errors, sending paused and account suspended are auth-required
+     - a 401 or 403 with no known error type is auth-required too (owner decision A3 of 2026-12-01)
      - `AccessDeniedException` is sender-rejected
      - `MessageRejected` and any other 4xx are permanent
 

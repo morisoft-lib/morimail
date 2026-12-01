@@ -80,8 +80,9 @@ final class SesTransport implements MailTransport {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     // The error table of SES-07 and D-06. The names come from the SES v2 SendEmail and CommonErrors pages
-    // (read 2026-11-30); InvalidSignatureException, SignatureDoesNotMatch and IncompleteSignatureException
-    // are not on those pages and stay as hypotheses until the live test.
+    // (read 2026-11-30). InvalidSignatureException is not on those pages but was seen in the owner's live run
+    // of 2026-12-01 (HTTP 403 for a wrong secret). SignatureDoesNotMatch and IncompleteSignatureException are
+    // not on those pages and were not seen live; IncompleteSignature is on the pages and was not seen live.
     private static final Set<String> TRANSIENT_TYPES = Set.of("ThrottlingException", "TooManyRequestsException",
         "LimitExceededException", "RequestTimeoutException", "RequestAbortedException", "InternalFailure",
         "ServiceUnavailable");
@@ -392,8 +393,8 @@ final class SesTransport implements MailTransport {
      * (the restJson1 rules of Smithy), cut before the first colon, then after the first hash sign, and
      * kept only when it is an identifier of at most 64 letters and digits. A value that fails this counts
      * as no type; it does not fall through to the next source. Only when there is no known type does the
-     * status class decide: 429, 408 and 5xx are transient, 401 and 403 are auth-required (a default the
-     * owner can correct after the live test, deviating from "any other 4xx is permanent"), anything else
+     * status class decide: 429, 408 and 5xx are transient, 401 and 403 are auth-required (owner decision A3
+     * of 2026-12-01; SES-07 names this exception to the rule that any other 4xx is permanent), anything else
      * is permanent. The message holds the status, the cleaned type and the request id (letters, digits
      * and hyphens, at most 64) and nothing else: the free text of an SES answer names addresses and ARNs
      * and is never read.
