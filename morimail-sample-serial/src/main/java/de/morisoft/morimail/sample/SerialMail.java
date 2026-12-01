@@ -52,19 +52,26 @@ public final class SerialMail {
 
     /**
      * Builds the Mailer of a real run from the account file and the process environment. Every
-     * message it produces names keys only, never a value from the file or the environment.
+     * message it produces names keys only, never a value from the file or the environment. For an
+     * ses account, region, key id, secret and token come from the file and the named variables, and
+     * the SES provider derives its regional endpoint.
      */
     static Mailer realMailer(AccountFile account) {
-        return mailer(account, System::getenv, AUTHORITY, GRAPH_BASE_URL);
+        return mailer(account, System::getenv, AUTHORITY, GRAPH_BASE_URL, null);
     }
 
     /**
-     * Builds the Mailer for an account file: Entra client credentials (the secret or the
-     * certificate named by the file, read from {@code env}) and a graph account built through the
-     * registry. The tests pass a WireMock authority and base URL and an injected environment.
+     * Builds the Mailer for an account file. A graph account gets Entra client credentials (the
+     * secret or the certificate named by the file, read from {@code env}) and is built through the
+     * registry. An ses account gets its region, key id, secret and optional session token from the
+     * file and the named variables; a null {@code sesBaseUrl} lets the SES provider derive its
+     * regional endpoint. The tests pass WireMock URLs and an injected environment.
      */
     static Mailer mailer(AccountFile account, Function<String, String> env, URI authority,
-            String graphBaseUrl) {
+            String graphBaseUrl, String sesBaseUrl) {
+        if ("ses".equals(account.transport())) {
+            return sesMailer(account, env, sesBaseUrl);
+        }
         EntraClientCredentials credentials;
         if (account.secretEnv() != null) {
             String secret = env.apply(account.secretEnv());
@@ -85,6 +92,29 @@ public final class SerialMail {
                 .option("baseUrl", graphBaseUrl)
                 .build();
         return Mailer.of(mailAccount);
+    }
+
+    private static Mailer sesMailer(AccountFile account, Function<String, String> env, String baseUrl) {
+        String secret = env.apply(account.secretAccessKeyEnv());
+        if (secret == null || secret.isEmpty()) {
+            throw unsetVariable("secretAccessKeyEnv", account.secretAccessKeyEnv(), "secret");
+        }
+        MailAccount.Builder builder = MailAccount.builder(account.id())
+                .transport("ses")
+                .option("region", account.region())
+                .option("accessKeyId", account.accessKeyId())
+                .option("secretAccessKey", secret);
+        if (account.sessionTokenEnv() != null) {
+            String token = env.apply(account.sessionTokenEnv());
+            if (token == null || token.isEmpty()) {
+                throw unsetVariable("sessionTokenEnv", account.sessionTokenEnv(), "session token");
+            }
+            builder.option("sessionToken", token);
+        }
+        if (baseUrl != null) {
+            builder.option("baseUrl", baseUrl);
+        }
+        return Mailer.of(builder.build());
     }
 
     /**

@@ -15,9 +15,13 @@ import java.util.regex.Pattern;
  * The values of an {@code account.properties} file. A blank value counts as absent (null). A value
  * may hold {@code ${NAME}} references, each replaced by the environment variable NAME.
  *
+ * <p>The key {@code transport} picks the transport, and keys of the other transport are ignored.
+ *
  * <p>Immutable and safe to share between threads.
  *
  * @param id the account id, key {@code account.id}
+ * @param transport key {@code transport}: {@code graph} (also when the key is absent or blank) or
+ *     {@code ses}
  * @param tenantId key {@code tenantId}
  * @param clientId key {@code clientId}
  * @param from the sender address, key {@code from}
@@ -25,9 +29,15 @@ import java.util.regex.Pattern;
  * @param certificatePasswordEnv key {@code certificate.passwordEnv}, the name of an environment
  *     variable, or null
  * @param secretEnv key {@code secretEnv}, the name of an environment variable, or null
+ * @param region key {@code region}, or null
+ * @param accessKeyId key {@code accessKeyId}, or null
+ * @param secretAccessKeyEnv key {@code secretAccessKeyEnv}, the name of an environment variable,
+ *     or null
+ * @param sessionTokenEnv key {@code sessionTokenEnv}, the name of an environment variable, or null
  */
-record AccountFile(String id, String tenantId, String clientId, String from,
-        String certificatePath, String certificatePasswordEnv, String secretEnv) {
+record AccountFile(String id, String transport, String tenantId, String clientId, String from,
+        String certificatePath, String certificatePasswordEnv, String secretEnv, String region,
+        String accessKeyId, String secretAccessKeyEnv, String sessionTokenEnv) {
 
     /** The NAME rule of spec section 8.1: a letter or underscore, then letters, digits and underscores. */
     static final String VARIABLE_NAME = "[A-Za-z_][A-Za-z0-9_]*";
@@ -66,16 +76,33 @@ record AccountFile(String id, String tenantId, String clientId, String from,
             return null;
         }
         int before = problems.size();
-        AccountFile account = new AccountFile(
-                value(properties, "account.id", env, name, problems),
+        String id = value(properties, "account.id", env, name, problems);
+        String transport = value(properties, "transport", env, name, problems);
+        AccountFile account = new AccountFile(id, transport == null ? "graph" : transport,
                 value(properties, "tenantId", env, name, problems),
                 value(properties, "clientId", env, name, problems),
                 value(properties, "from", env, name, problems),
                 value(properties, "certificate.path", env, name, problems),
                 value(properties, "certificate.passwordEnv", env, name, problems),
-                value(properties, "secretEnv", env, name, problems));
+                value(properties, "secretEnv", env, name, problems),
+                value(properties, "region", env, name, problems),
+                value(properties, "accessKeyId", env, name, problems),
+                value(properties, "secretAccessKeyEnv", env, name, problems),
+                value(properties, "sessionTokenEnv", env, name, problems));
         boolean unresolved = problems.size() > before;
         require(name, "account.id", account.id, problems);
+        if (account.transport.equals("ses")) {
+            require(name, "from", account.from, problems);
+            require(name, "region", account.region, problems);
+            require(name, "accessKeyId", account.accessKeyId, problems);
+            require(name, "secretAccessKeyEnv", account.secretAccessKeyEnv, problems);
+        } else {
+            requireGraph(name, account, problems);
+        }
+        return unresolved ? null : account;
+    }
+
+    private static void requireGraph(String name, AccountFile account, List<String> problems) {
         require(name, "tenantId", account.tenantId, problems);
         require(name, "clientId", account.clientId, problems);
         require(name, "from", account.from, problems);
@@ -91,7 +118,6 @@ record AccountFile(String id, String tenantId, String clientId, String from,
         } else if (!hasSecret && hasPath != hasPasswordEnv) {
             problems.add(name + ": certificate.path and certificate.passwordEnv must be set together");
         }
-        return unresolved ? null : account;
     }
 
     private static String value(Properties properties, String key, Function<String, String> env,

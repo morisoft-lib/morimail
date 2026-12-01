@@ -182,7 +182,7 @@ class SendRunTest {
         Path campaign = SampleFixtures.writeCampaign(root, THREE_ROWS);
 
         SampleFixtures.Run run = SampleFixtures.run(
-                a -> SerialMail.mailer(a, name -> null, SerialMail.AUTHORITY, SerialMail.GRAPH_BASE_URL),
+                a -> SerialMail.mailer(a, name -> null, SerialMail.AUTHORITY, SerialMail.GRAPH_BASE_URL, null),
                 new ArrayList<>(),
                 "send", "--account", account.toString(), "--campaign", campaign.toString());
 

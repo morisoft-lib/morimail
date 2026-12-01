@@ -1,0 +1,161 @@
+package de.morisoft.morimail.sample;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import de.morisoft.morimail.Mailer;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * CLI-19 to CLI-21: the sample sends the example campaign through an SES account, with WireMock as
+ * SES.
+ */
+@WireMockTest
+class SesEndToEndTest {
+
+    private static final String SEND_PATH = "/v2/email/outbound-emails";
+    private static final String SECRET = "test-secret";
+    private static final String TOKEN = "test-session-token+/=";
+    private static final String[] ADDRESSES = {"anna@example.org", "ben@example.org",
+            "clara@example.org", "david@example.org", "emma@example.org"};
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String SES_ACCOUNT = String.join("\n",
+            "account.id=ses-main",
+            "transport=ses",
+            "from=newsletter@example.com",
+            "region=eu-central-1",
+            "accessKeyId=AKIAIOSFODNN7EXAMPLE",
+            "secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY",
+            "sessionTokenEnv=MAIL_SES_SESSION_TOKEN") + "\n";
+
+    @TempDir
+    Path root;
+
+    private String baseUrl;
+
+    @BeforeEach
+    void setUp(WireMockRuntimeInfo wm) {
+        baseUrl = wm.getHttpBaseUrl();
+    }
+
+    private Function<AccountFile, Mailer> factory(Map<String, String> env) {
+        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", baseUrl);
+    }
+
+    private static Map<String, String> credentials() {
+        return Map.of("MAIL_SES_SECRET_ACCESS_KEY", SECRET, "MAIL_SES_SESSION_TOKEN", TOKEN);
+    }
+
+    private static void stubSend() {
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(5).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"MessageId\":\"0000000000000000-00000000-0000-0000-0000-000000000000-000000\"}")));
+    }
+
+    private static List<LoggedRequest> sendRequests() {
+        return findAll(postRequestedFor(urlEqualTo(SEND_PATH)));
+    }
+
+    private static void assertNoCredentials(SampleFixtures.Run run, Path journal) throws IOException {
+        assertThat(run.out()).doesNotContain(SECRET).doesNotContain(TOKEN);
+        assertThat(run.err()).doesNotContain(SECRET).doesNotContain(TOKEN);
+        if (Files.exists(journal)) {
+            assertThat(Files.readString(journal)).doesNotContain(SECRET).doesNotContain(TOKEN);
+        }
+    }
+
+    @Test
+    void exampleCampaignIsSentThroughSesOnceAndARerunSendsNothing() throws IOException {
+        stubSend();
+        Path account = SampleFixtures.writeAccount(root, SES_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        Path campaign = Path.of("example-campaign");
+        String[] args = {"send", "--account", account.toString(), "--campaign", campaign.toString(),
+                "--journal", journal.toString()};
+        List<Duration> waits = new ArrayList<>();
+
+        SampleFixtures.Run first = SampleFixtures.run(factory(credentials()), waits, args);
+
+        assertThat(first.err()).isEmpty();
+        assertThat(first.exit()).isZero();
+        assertThat(first.outLines()).containsExactly(
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org accepted",
+                "[4/5] david@example.org accepted",
+                "[5/5] emma@example.org accepted",
+                "accepted 5, skipped 0, failed 0");
+        assertThat(waits).containsExactly(Duration.ofSeconds(3), Duration.ofSeconds(3),
+                Duration.ofSeconds(3), Duration.ofSeconds(3));
+
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(5);
+        List<String> recipients = new ArrayList<>();
+        for (LoggedRequest send : sends) {
+            JsonNode request = MAPPER.readTree(send.getBodyAsString());
+            recipients.add(request.get("Destination").get("ToAddresses").get(0).asText());
+            assertThat(request.get("FromEmailAddress").asText()).isEqualTo("newsletter@example.com");
+            JsonNode simple = request.get("Content").get("Simple");
+            assertThat(simple.get("Body").has("Html")).isTrue();
+            assertThat(simple.get("Body").has("Text")).isTrue();
+            List<String> names = new ArrayList<>();
+            for (JsonNode attachment : simple.get("Attachments")) {
+                names.add(attachment.get("FileName").asText());
+            }
+            assertThat(names).containsExactly("info.pdf", "sample.png", "logo.png");
+            JsonNode logo = simple.get("Attachments").get(2);
+            assertThat(logo.get("ContentDisposition").asText()).isEqualTo("INLINE");
+            assertThat(logo.get("ContentId").asText()).isEqualTo("logo");
+            for (int i = 0; i < 2; i++) {
+                assertThat(simple.get("Attachments").get(i).get("ContentDisposition").asText())
+                        .isEqualTo("ATTACHMENT");
+            }
+            assertThat(send.getHeader("authorization"))
+                    .startsWith("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/")
+                    .contains("/eu-central-1/ses/aws4_request");
+            assertThat(send.getHeader("x-amz-security-token")).isEqualTo(TOKEN);
+        }
+        assertThat(recipients).containsExactlyInAnyOrder(ADDRESSES);
+        assertThat(SampleFixtures.journalLines(journal)).hasSize(5)
+                .allMatch(line -> line.get("outcome").asText().equals("accepted"));
+        assertNoCredentials(first, journal);
+
+        WireMock.resetAllRequests();
+        SampleFixtures.Run second = SampleFixtures.run(factory(credentials()), new ArrayList<>(), args);
+
+        assertThat(second.exit()).isZero();
+        assertThat(second.outLines()).containsExactly(
+                "[1/5] anna@example.org skipped (journal)",
+                "[2/5] ben@example.org skipped (journal)",
+                "[3/5] clara@example.org skipped (journal)",
+                "[4/5] david@example.org skipped (journal)",
+                "[5/5] emma@example.org skipped (journal)",
+                "accepted 0, skipped 5, failed 0");
+        assertThat(WireMock.getAllServeEvents()).isEmpty();
+        assertThat(SampleFixtures.journalLines(journal)).hasSize(5);
+        assertThat(campaign.resolve("journal.jsonl")).doesNotExist();
+        assertNoCredentials(second, journal);
+    }
+}
