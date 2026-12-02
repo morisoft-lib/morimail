@@ -4,17 +4,17 @@ milestone: v0.3.0
 milestone_name: Amazon SES Support
 current_phase: 12
 current_phase_name: SES Docs
-status: executing
-stopped_at: Completed 12-02-PLAN.md
-last_updated: "2026-12-02T05:46:04.478Z"
+status: verifying
+stopped_at: Completed 12-03-PLAN.md
+last_updated: "2026-12-02T05:49:22.785Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 12 execution started
-state_head: f7fa8d2edf6925583c63061b1209ee68e5b0af26
+state_head: 9626fc49dbad0caddcf8e5c2526514093539201b
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
   percent: 67
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 
 Phase: 12 (SES Docs) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-02 — Phase 12 execution started
 
 Progress: [███████░░░] 67%
@@ -109,6 +109,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P03 | 9 min | 3 tasks | 6 files |
 | Phase 12 P01 | 5 min | 3 tasks | 2 files |
 | Phase 12 P02 | 8 min | 2 tasks | 2 files |
+| Phase 12 P03 | 7 min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,7 @@ v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milest
 - [Phase 11]: 11-03: .env.sample SES lines are empty, six commented example lines, hint only for the secret and the session token (D-13 reading, owner may correct)
 - [Phase 12]: 12-01: SES in spec 10.5 uses #### subheadings; the full error table lives in the spec only and architecture.md links to it; deviations from the AWS docs are a one-line list in 10.5 plus evidence in architecture.md
 - [Phase 12]: 12-02: The SES guide works on the shipped account-ses.properties (not a Graph account.properties with transport changed); --rate 60 equals the sandbox rate of 1 message per second
+- [Phase 12]: README: ## Amazon SES sits after Quick start; SesQuickStart is a full class compiled with javac --release 17; morimail-html block also at 0.3.0
 
 ### Pending Todos
 
@@ -174,8 +176,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:46:04.202Z
-Stopped at: Completed 12-02-PLAN.md
+Last session: 2026-12-02T05:49:22.547Z
+Stopped at: Completed 12-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

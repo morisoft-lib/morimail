@@ -35,7 +35,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 ### Docs (DOCS)
 
 - [x] **DOCS-08**: `docs/ses-setup.md` takes the owner from an empty AWS account to a sent campaign: region, identity verification, sandbox and production access, minimal IAM policy, credentials for the sample, default configuration set on the identity, at-least-once note
-- [ ] **DOCS-09**: The spec, `docs/architecture.md` and the README describe the SES transport, including the error table with a live-status column and any deviations from the AWS documentation
+- [x] **DOCS-09**: The spec, `docs/architecture.md` and the README describe the SES transport, including the error table with a live-status column and any deviations from the AWS documentation
 
 ### Live test (TEST)
 
@@ -96,7 +96,7 @@ Which phases cover which requirements. Filled by the roadmapper.
 | CLI-20 | Phase 11 | Complete |
 | CLI-21 | Phase 11 | Complete |
 | DOCS-08 | Phase 12 | Complete |
-| DOCS-09 | Phase 12 | Pending |
+| DOCS-09 | Phase 12 | Complete |
 | TEST-04 | Phase 11 | Complete |
 
 **Coverage:**
