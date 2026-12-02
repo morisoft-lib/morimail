@@ -419,6 +419,118 @@ Added by the owner on 2026-11-22. A convenience for template authors who write o
 - **Errors.** Problems with the template or a local file are `InvalidMailException`. How a failed download is categorized is decided in the phase that builds it (section 12). Messages name the `src` value as written in the template, never recipient data. Logging follows section 11: remote URLs only at DEBUG.
 - **Dependencies.** JDK and `morimail` only, unless the owner approves an HTML parser (section 12).
 
+### 10.5 Milestone 7: Amazon SES transport, implemented in 0.3.0
+
+Requirements accepted by the owner on 2026-11-30; checked against the owner's live test on 2026-12-01. Amazon SES is the second built-in transport, id `ses`, package `de.morisoft.morimail.ses`. It is registered in the explicit built-in list and has no `ServiceLoader` entry. It adds no dependency: the SES v2 REST call carries JSON written by Jackson and is signed with AWS Signature Version 4 on the JDK's crypto classes, with no AWS SDK.
+
+#### Options
+
+All options are strings. The account takes no `TokenProvider`: a non-null auth fails when the account is built.
+
+- `region` (required): an AWS region such as `eu-central-1`, matching `[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}`. It sets the host and the credential scope.
+- `accessKeyId` and `secretAccessKey` (required): non-blank printable ASCII without spaces.
+- `sessionToken` (optional): for temporary credentials. A blank value counts as absent. It is sent and signed as `x-amz-security-token`.
+- `baseUrl` (optional): an absolute https URL with a host and no query, fragment or user info. http is accepted for `localhost`, `127.0.0.1` and `[::1]` only. The default is `https://email.` plus the region plus `.amazonaws.com`. A FIPS or dual-stack host goes through this option while `region` still sets the credential scope.
+- A missing key, an unknown key or a bad value is an `IllegalArgumentException` that names the key and never the value.
+- The connect timeout (10 s) and the request timeout (30 s) are fixed constants, with no option.
+- There is no option for a configuration set, and `ConfigurationSetName` is never sent. A default configuration set on the sending identity still applies (see `docs/ses-setup.md`).
+
+#### Call and body
+
+One `POST` to the base URL plus `/v2/email/outbound-emails`, for example `https://email.eu-central-1.amazonaws.com/v2/email/outbound-emails` for the region `eu-central-1`. The request is signed with SigV4 for the service `ses` and the account's region. The client speaks HTTP/1.1 and never follows a redirect. Any 2xx status is success; `send` returns nothing.
+
+- The content is `Content.Simple` with `Subject`, `Body.Html` and `Body.Text`, each with `Charset` `UTF-8`. HTML and text are both sent, as alternatives.
+- Each attachment is a part with `ContentTransferEncoding` `BASE64`, `ContentDisposition` `ATTACHMENT` and a `ContentType` that is always sent. An attachment with a content ID is `INLINE` and carries that bare ID, which the HTML body refers to as `cid:<contentId>`.
+- The sender is a bare address when it has no display name. Otherwise it is the name followed by the address in angle brackets for plain ASCII, a quoted string for other printable ASCII, and for any other name RFC 2047 encoded-words of at most 45 UTF-8 bytes each, joined by one space.
+- To, Cc, Bcc and Reply-To are sent as bare addresses, without a display name.
+
+A 2xx status means SES accepted the mail, not that it was delivered. A timeout after SES received the request is transient, so a retry by the caller can deliver twice. The transport sends once and never retries.
+
+#### Limits and response headers
+
+`validate` checks the limits before any request. Its messages name the field, the file and the limit, never an address, the subject or a body. The sample reports the same problems in its pre-flight step.
+
+| Limit or header | Value | Live status (2026-12-01) |
+|---|---|---|
+| Message size after base64 | 40,000,000 bytes, estimated (AWS: "40 MB per message (after base64 encoding)"). The estimate is 16 KiB for subject, addresses and JSON, plus the attachments as base64 without line breaks, plus the escaped UTF-8 JSON length of the bodies. It is about 2.6 percent optimistic. | WireMock only. Live, an attachment of 29,980,000 bytes was accepted; the boundary was not sent |
+| Recipients across To, Cc and Bcc | 50 | WireMock only |
+| File name length | 255 Java chars (AWS states no unit) | WireMock only |
+| Content type length | 78 Java chars (AWS states no unit) | WireMock only |
+| Content ID length | 78 Java chars (AWS states no unit) | WireMock only |
+| Non-ASCII local part | rejected; a non-ASCII domain is left to SES | WireMock only |
+| Blocked file extensions | 90 extensions from the AWS list read on 2026-11-30, compared case-insensitively on the text after the last dot | WireMock only |
+| `x-amzn-RequestId` | the request id in every failure message, read from this header only | Confirmed: present in both live error answers |
+| `x-amzn-ErrorType` as the source of the type | read first, then the body field `__type`, then the body field `code` | WireMock only. The type names arrived live, but whether in the header or in the body was not reported |
+| `Retry-After` | read as whole seconds only; any other form gives none | WireMock only |
+
+#### Error mapping
+
+Checked against real responses in the owner's live test on 2026-12-01 (`LiveSesTest`) and in a run of the sample with the AWS example access key id. The last column says which rows were seen live. When a real response differs from a row, correct it in code and here.
+
+| Error type | Exception | Live status (2026-12-01) |
+|---|---|---|
+| `ThrottlingException` | `TransientMailException` | WireMock only |
+| `TooManyRequestsException` | `TransientMailException` | WireMock only |
+| `LimitExceededException` | `TransientMailException` | WireMock only |
+| `RequestTimeoutException` | `TransientMailException` | WireMock only |
+| `RequestAbortedException` | `TransientMailException` | WireMock only |
+| `InternalFailure` | `TransientMailException` | WireMock only |
+| `ServiceUnavailable` | `TransientMailException` | WireMock only |
+| `UnrecognizedClientException` | `AuthRequiredException` | Confirmed: HTTP 403 for an access key id AWS does not know (the AWS example key id), 2026-12-01 |
+| `InvalidSignatureException` | `AuthRequiredException` | Confirmed: HTTP 403 for a wrong secret, 2026-12-01 |
+| `SignatureDoesNotMatch` | `AuthRequiredException` | WireMock only. Not seen live: a wrong secret answered `InvalidSignatureException` |
+| `IncompleteSignature` | `AuthRequiredException` | WireMock only |
+| `IncompleteSignatureException` | `AuthRequiredException` | WireMock only |
+| `ExpiredTokenException` | `AuthRequiredException` | WireMock only |
+| `NotAuthorized` | `AuthRequiredException` | WireMock only |
+| `OptInRequired` | `AuthRequiredException` | WireMock only |
+| `SendingPausedException` | `AuthRequiredException` | WireMock only |
+| `AccountSuspendedException` | `AuthRequiredException` | WireMock only |
+| `AccessDeniedException` | `SenderRejectedException` | WireMock only (live probe deferred by the owner) |
+| `MailFromDomainNotVerifiedException` | `SenderRejectedException` | WireMock only |
+| `MessageRejected` | `PermanentMailException` | Confirmed: HTTP 400 for a sender SES had not verified, 2026-12-01 |
+| `BadRequestException` | `PermanentMailException` | WireMock only |
+| `NotFoundException` | `PermanentMailException` | WireMock only |
+| `ValidationError` | `PermanentMailException` | WireMock only |
+| `RequestEntityTooLargeException` | `PermanentMailException` | WireMock only |
+| `MalformedHttpRequestException` | `PermanentMailException` | WireMock only |
+| `UnknownOperationException` | `PermanentMailException` | WireMock only |
+| No known type, 401 or 403 | `AuthRequiredException` | WireMock only (owner decision of 2026-12-01) |
+| No known type, 408, 429 or 5xx | `TransientMailException` | WireMock only |
+| No known type, any other 4xx | `PermanentMailException` | WireMock only |
+| A dropped connection or timeout | `TransientMailException` | WireMock only |
+
+The type is taken from the header `x-amzn-ErrorType`, else from the body field `__type`, else from the body field `code`. It is cut before the first colon, then after the first `#`, and kept only if it matches `[A-Za-z][A-Za-z0-9]{0,63}`. A known type decides. Without one the status decides: 429, 408 and 5xx are transient, 401 and 403 are `AuthRequiredException`, and every other status is permanent. An I/O error, a dropped connection or a timeout is transient. The failure message reads `SES SendEmail failed: HTTP <status>, code <type or ->, request-id <id or ->`; the request id comes only from `x-amzn-RequestId`, and the free text of an SES answer is never read.
+
+What the caller does: transient means try later, after `retryAfter()` when SES sent `Retry-After`. Auth-required means fix the access key, the secret, the session token or the state of the account. Sender-rejected means fix the IAM permission or the MAIL FROM domain. Permanent means SES refuses this mail as it is.
+
+#### Setup guide
+
+`docs/ses-setup.md` covers, in this order:
+
+- the region;
+- verifying the sending identity (a domain with Easy DKIM);
+- the sandbox and production access;
+- a minimal IAM policy, an IAM user and its access key;
+- credentials for the sample;
+- an optional default configuration set on the identity;
+- the daily quota and at-least-once delivery.
+
+It then fills in the sample's account file, checks with the sample and lists what is not yet verified live. This section does not repeat the steps.
+
+#### Differences from the AWS documentation
+
+The evidence and the read dates are in `docs/architecture.md`, section "Differences from the AWS documentation". In short:
+
+- The subject is sent as UTF-8 with `Charset`. The Message page asks for 7-bit ASCII with encoded-words; the live umlaut send was accepted and displayed correctly.
+- The list of unsupported attachment types is at `dg/attachments.html#mime-types`; the link on the Attachment page redirects to the start of the guide.
+- `ContentTransferEncoding` is always `BASE64`. The AWS default is `SEVEN_BIT`.
+- `ContentType` is always sent. It is optional on AWS.
+- `InvalidSignatureException` (seen live), `SignatureDoesNotMatch` and `IncompleteSignatureException` are not on the CommonErrors page. They are kept as auth-required.
+- "40 MB" is read as 40,000,000 bytes and the length limits as Java chars, because AWS names no unit.
+- The error type is read from the header, from `__type` or from `code`, as the restJson1 protocol page describes.
+- The SendEmail page names `TooManyRequestsException` (429), while the quotas and errors page names `ThrottlingException` for an exhausted quota or rate. Both are transient.
+
 ## 11. Working rules for Claude Code (copy into `CLAUDE.md`)
 
 ### Rule 0: do not overthink, do not overengineer
