@@ -6,10 +6,10 @@ current_phase: 12
 current_phase_name: SES Docs
 status: planning
 stopped_at: Phase 11 complete, ready to plan Phase 12
-last_updated: "2026-12-01T10:50:47.732Z"
+last_updated: "2026-12-02T04:23:01.658Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: e4159a77f6c04d2e0b108498cadfaca12f89f4cf
+state_head: e59f1dddb4e8ea88bf7c404158559fe8a5a9e620
 progress:
   total_phases: 3
   completed_phases: 2
@@ -151,6 +151,7 @@ None yet.
 | 3 | Build the morimail test-jar even with -Dmaven.test.skip=true, so a fresh clone builds | 2026-11-24 | 940d6d0 | — |
 | 261124-my2 | Two dev account files (certificate, secret) instead of a toggle, plus a hint when secretEnv holds a value | 2026-11-24 | b49dc7a | [261124-my2-dev-account-files-without-toggles-plus-a](./quick/261124-my2-dev-account-files-without-toggles-plus-a/) |
 | 261201-etc | Give the serial-mail CLI a real --help option (found in phase 11 UAT) | 2026-12-01 | e4159a7 | [261201-etc-give-the-serial-mail-cli-a-real-help-opt](./quick/261201-etc-give-the-serial-mail-cli-a-real-help-opt/) |
+| 6 | Mark UnrecognizedClientException live-confirmed in 11-LIVE-FINDINGS.md (phase 11 UAT run, example key) | 2026-12-02 | e59f1dd | — |
 
 ### Roadmap Evolution
 
