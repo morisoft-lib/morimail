@@ -21,8 +21,9 @@ import java.util.regex.Pattern;
  *   <li>{@code sessionToken}, optional: printable ASCII without spaces; a blank value counts as
  *       absent.
  *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host, a port from 1 to
- *       65535 if one is given, only ASCII letters, digits and {@code -._~/} in the path (no empty
- *       and no {@code .} or {@code ..} segments), and no query, fragment or user info;
+ *       65535 if one is given, only ASCII letters, digits and {@code -._~/} in the path (no
+ *       {@code //} and no {@code .} or {@code ..} segment; one trailing slash is dropped), and no
+ *       query, fragment or user info;
  *       {@code http} is accepted only for {@code localhost}, {@code 127.0.0.1} and
  *       {@code [::1]}. It defaults to
  *       {@code https://email.}<i>region</i>{@code .amazonaws.com}; a FIPS or dual-stack host is
