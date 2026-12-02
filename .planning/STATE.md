@@ -6,10 +6,10 @@ current_phase: 12
 current_phase_name: SES Docs
 status: verifying
 stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-12-02T06:17:09.786Z"
+last_updated: "2026-12-02T08:12:54.598Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 12 execution started
-state_head: 3a266c49b95770c791645b184efe7ae3a115a33e
+state_head: 19d7080484d30080224e289e4fc4281390162167
 progress:
   total_phases: 3
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 Phase: 12 (SES Docs) — EXECUTING
 Plan: 3 of 3
 Status: Phase complete — ready for verification
-Last activity: 2026-12-02 — Phase 12 execution started
+Last activity: 2026-12-02 - Completed quick task 261202-awq: v0.3.0 audit cleanup
 
 Progress: [███████░░░] 67%
 
@@ -142,7 +142,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 11]: Review 11-REVIEW.md left open: WR-01, `${NAME}` is still expanded in keys of the other transport, so a copied Graph account file with `transport=ses` can fail pre-flight on an "ignored" key; WR-02, an I/O error after SES received the request is retried as transient and could send twice (Phase 10 mapping, Graph not traced; owner decision). Security audit (/gsd-secure-phase 11) not yet run.
+- [Phase 11]: Review findings triaged on 2026-12-02 in quick task 261202-awq (11-REVIEW-DISPOSITION.md): IN-01 to IN-03 fixed; WR-01 (a `${NAME}` in a key of the other transport still fails pre-flight) and WR-02 (a timeout after SES received the request is retried, so a mail can go out twice) accepted as documented. Security audit done (11-SECURITY.md: verified, 0 open threats).
 - [Phase 10]: Owner's `LiveSesTest` run on 2026-12-01 (the hard-stop report, now delivered; details in 10-UAT.md): plain, umlaut, PDF and inline sends accepted; wrong secret -> 403 `InvalidSignatureException` -> auth-required; unverified sender -> 400 `MessageRejected` -> permanent; request id arrives in `x-amzn-RequestId`; a 29,980,000-byte attachment was accepted in about 1 s. Still unconfirmed live: `SignatureDoesNotMatch`, throttling, the 40,000,000-byte boundary, `AccessDeniedException`. Applied in Phase 11 (recorded in 11-LIVE-FINDINGS.md; SES-07 aligned with decision A3); the unconfirmed rows feed Phase 12's live-status column.
 - [Phase 3]: Live test done: PS256 accepted, 403/404 rows confirmed, size limits are binary MiB. Still unverified live: `from` display name, shared mailbox as sender, out-of-scope RBAC, `MailboxNotEnabledForRESTAPI`, mailbox 401 (WireMock-covered only).
 - [Checkpoint]: Owner confirmed `LICENSE` holder, `SECURITY.md` contact, `Co-Authored-By` trailer and the 20/min rate (Phase 3 UAT). The `saveToSentItems` default in the sample is still unconfirmed.
@@ -159,6 +159,7 @@ None yet.
 | 261201-etc | Give the serial-mail CLI a real --help option (found in phase 11 UAT) | 2026-12-01 | e4159a7 | [261201-etc-give-the-serial-mail-cli-a-real-help-opt](./quick/261201-etc-give-the-serial-mail-cli-a-real-help-opt/) |
 | 6 | Mark UnrecognizedClientException live-confirmed in 11-LIVE-FINDINGS.md (phase 11 UAT run, example key) | 2026-12-02 | e59f1dd | — |
 | 7 | Reword the signature-name comment in the SesTransport error table | 2026-12-02 | 3a266c4 | — |
+| 261202-awq | v0.3.0 audit cleanup: dry-run note, sourced throttling line, Phase 11 review triage | 2026-12-02 | 19d7080 | [261202-awq-v0-3-0-audit-cleanup](./quick/261202-awq-v0-3-0-audit-cleanup/) |
 
 ### Roadmap Evolution
 
