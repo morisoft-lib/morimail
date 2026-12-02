@@ -175,6 +175,14 @@ class SesAccountTest {
                 "option baseUrl must be an absolute https URL (http only for localhost)", url);
     }
 
+    /** The JDK client accepts such a port at parse time and throws an unchecked exception on send. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://example.org:99999", "https://example.org:0"})
+    void baseUrlPortMustBeInRange(String url) {
+        assertRejected(account().option("baseUrl", url),
+                "option baseUrl must be an absolute https URL (http only for localhost)", url);
+    }
+
     @Test
     void baseUrlMustBeAString() {
         assertRejected(account().option("baseUrl", 8080),

@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
  *   <li>{@code secretAccessKey}, required: non-blank printable ASCII without spaces.
  *   <li>{@code sessionToken}, optional: printable ASCII without spaces; a blank value counts as
  *       absent.
- *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host and no query,
- *       fragment or user info; {@code http} is accepted only for {@code localhost},
+ *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host, a port from 1 to
+ *       65535 if one is given, and no query, fragment or user info; {@code http} is accepted only for {@code localhost},
  *       {@code 127.0.0.1} and {@code [::1]}. It defaults to
  *       {@code https://email.}<i>region</i>{@code .amazonaws.com}; a FIPS or dual-stack host is
  *       reached through this option, while the {@code region} option still sets the credential
@@ -158,11 +158,13 @@ public final class SesTransportProvider implements TransportProvider {
     /**
      * True for https, and for http only when the host is this machine (a test server). A query, a
      * fragment or user info is refused: the send path is appended to the text, so they would move
-     * the path that is signed away from the path that is sent.
+     * the path that is signed away from the path that is sent. A port outside 1 to 65535 is
+     * refused here, because the HTTP client would throw an unchecked exception on the first send.
      */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
-        if (host == null || uri.getRawQuery() != null || uri.getRawFragment() != null
+        int port = uri.getPort();
+        if (host == null || port == 0 || port > 65535 || uri.getRawQuery() != null || uri.getRawFragment() != null
                 || uri.getRawUserInfo() != null) {
             return false;
         }
