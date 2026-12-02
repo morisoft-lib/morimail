@@ -71,6 +71,49 @@ public class QuickStart {
 }
 ```
 
+## Amazon SES
+
+The `ses` transport sends each mail as one Amazon SES v2 `SendEmail` call, signed with an AWS access key (AWS Signature Version 4 on the JDK, no AWS SDK). It takes no `TokenProvider`: the region and the credentials are account options. Set up the AWS side with [docs/ses-setup.md](docs/ses-setup.md).
+
+```java
+import de.morisoft.morimail.*;
+import java.nio.file.Path;
+import java.util.Map;
+
+public class SesQuickStart {
+    public static void main(String[] args) throws MailException {
+        MailAccount account = MailAccount.builder("ses-main")
+            .transport("ses")
+            .option("region", "eu-central-1")
+            .option("accessKeyId", "AKIAIOSFODNN7EXAMPLE")
+            .option("secretAccessKey", System.getenv("MAIL_SES_SECRET_ACCESS_KEY"))
+            .defaultFrom("newsletter@example.com")
+            .build();
+        Mailer mailer = Mailer.of(account);
+
+        MailTemplate template = new MailTemplate(
+            "Hello $$firstName$$", "<p>Hello $$firstName$$,</p>", "Hello $$firstName$$,");
+
+        Mail mail = Mail.using("ses-main")
+            .to("anna@example.org")
+            .template(template, Map.of("firstName", "Anna"))
+            .attach(Path.of("info.pdf"))
+            .build();
+
+        mailer.send(mail); // the exceptions are handled as in the Quick start
+    }
+}
+```
+
+Set `MAIL_SES_SECRET_ACCESS_KEY` before you run it: an unset variable gives a null option value, and `build()` throws `NullPointerException`. With temporary credentials (a key id starting with `ASIA`), also pass the option `sessionToken`.
+
+What differs from Graph:
+
+- The HTML and the text body are both sent, as alternatives.
+- A mail may be up to 40,000,000 bytes after base64 encoding, estimated before the call, with at most 50 recipients across To, Cc and Bcc.
+- Recipients and Reply-To are sent as bare addresses, without display names.
+- The error mapping with its live status is in [docs/spec.md](docs/spec.md), section 10.5, and the deviations from the AWS documentation are in [docs/architecture.md](docs/architecture.md).
+
 ## Inline images
 
 An inline image is shown inside the HTML body instead of arriving as a separate attachment. Add it with `.inline(file, contentId)` and refer to it in the HTML as `cid:` plus the content ID. The `mailer` below is the one from the Quick start.
@@ -175,9 +218,13 @@ You can try the sample without any account. It renders the example campaign to f
 java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --account morimail-sample-serial/example-campaign/account.properties --campaign morimail-sample-serial/example-campaign --dry-run --out out
 # or, with the client secret:
 java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --account morimail-sample-serial/dev-account-secret.properties --campaign morimail-sample-serial/example-campaign --dry-run --out out
+# or, with Amazon SES (transport=ses):
+java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --account morimail-sample-serial/example-campaign/account-ses.properties --campaign morimail-sample-serial/example-campaign --dry-run --out out
 ```
 
-This writes the rendered mails to `out/` and needs no secrets. For a real send, follow [docs/entra-setup.md](docs/entra-setup.md). The sample sends no `saveToSentItems`, so Graph's default applies and every campaign mail also lands in the sender's Sent Items.
+This writes the rendered mails to `out/` and needs no secrets. For a real send, follow [docs/entra-setup.md](docs/entra-setup.md) for Graph or [docs/ses-setup.md](docs/ses-setup.md) for Amazon SES. An account file with `transport=ses` sends through SES, and one without a `transport` key sends through Graph. On Graph the sample sends no `saveToSentItems`, so Graph's default applies and every campaign mail also lands in the sender's Sent Items.
+
+The development account file `morimail-sample-serial/dev-account-ses.properties` reads the `MORIMAIL_DEV_SES_*` variables (see Development setup), and its dry run stops with exit code 2 while they are unset.
 
 The example campaign has `inline/logo.png`. The dry run copies it once to `out/inline/` and the written HTML points at it by relative path, so a browser shows the logo, while a real send keeps the `cid:` reference.
 
