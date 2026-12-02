@@ -303,9 +303,11 @@ account.properties
   # secretEnv=MAIL_CLIENT_SECRET
 ```
 
-Secrets and passwords are read from the named environment variables only. Ship one complete example campaign under `morimail-sample-serial/example-campaign/` with three placeholder fields, two small generated attachments (a PDF and a PNG, under 100 KB each) and five rows using `example.org` addresses.
+Secrets and passwords are read from the named environment variables only. The optional key `transport` is `graph` (the default when the key is absent or blank) or `ses`. An Amazon SES account file sets `transport=ses`, `account.id`, `from`, `region` and `accessKeyId`, plus `secretAccessKeyEnv` and, for temporary credentials, `sessionTokenEnv`; the last two name environment variables and never hold a secret. `morimail-sample-serial/example-campaign/account-ses.properties` is the example.
 
-A value in `account.properties` may contain `${NAME}` references, NAME being a letter or `_` followed by letters, digits and `_`. Each is replaced by that environment variable's value. An unset or blank variable is a pre-flight problem that names the key and the variable, never a value. There is no default, nesting or escape syntax, and other text stays as written. `morimail-sample-serial/dev-account.properties` (certificate) and `morimail-sample-serial/dev-account-secret.properties` (client secret) use this for the `MORIMAIL_DEV_*` variables of the root `.env.sample`.
+Ship one complete example campaign under `morimail-sample-serial/example-campaign/` with three placeholder fields, two small generated attachments (a PDF and a PNG, under 100 KB each) and five rows using `example.org` addresses.
+
+A value in `account.properties` may contain `${NAME}` references, NAME being a letter or `_` followed by letters, digits and `_`. Each is replaced by that environment variable's value. An unset or blank variable is a pre-flight problem that names the key and the variable, never a value. There is no default, nesting or escape syntax, and other text stays as written. `morimail-sample-serial/dev-account.properties` (certificate), `morimail-sample-serial/dev-account-secret.properties` (client secret) and `morimail-sample-serial/dev-account-ses.properties` (Amazon SES) use this for the `MORIMAIL_DEV_*` variables of the root `.env.sample`.
 
 ### 8.2 Command
 
@@ -325,7 +327,7 @@ serial-mail send
 
 ### 8.3 Behaviour
 
-1. Read the account file, build the token provider, the account and the `Mailer`. Read the template and CSV.
+1. Read the account file, build the account and the `Mailer` (for Graph with a token provider). Read the template and CSV.
 2. Check everything before the first send: all placeholders in the template exist as CSV columns, every row has a syntactically valid email, and `mailer.validate` passes for every row's mail. Report all problems at once and exit with code 2.
 3. For each row: render, build, send.
 4. Journal key: `campaignId + ":" + lowercase(email)`. Skip rows the journal records as accepted.
