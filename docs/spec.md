@@ -438,7 +438,7 @@ All options are strings. The account takes no `TokenProvider`: a non-null auth f
 - `region` (required): an AWS region such as `eu-central-1`, matching `[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}`. It sets the host and the credential scope.
 - `accessKeyId` and `secretAccessKey` (required): non-blank printable ASCII without spaces.
 - `sessionToken` (optional): for temporary credentials. A blank value counts as absent. It is sent and signed as `x-amz-security-token`.
-- `baseUrl` (optional): an absolute https URL with a host, a port from 1 to 65535 if one is given, and no query, fragment or user info. http is accepted for `localhost`, `127.0.0.1` and `[::1]` only. The default is `https://email.` plus the region plus `.amazonaws.com`. A FIPS or dual-stack host goes through this option while `region` still sets the credential scope.
+- `baseUrl` (optional): an absolute https URL with a host, a port from 1 to 65535 if one is given, no `%` in the path, and no query, fragment or user info. http is accepted for `localhost`, `127.0.0.1` and `[::1]` only. The default is `https://email.` plus the region plus `.amazonaws.com`. A FIPS or dual-stack host goes through this option while `region` still sets the credential scope.
 - A missing key, an unknown key or a bad value is an `IllegalArgumentException` that names the key and never the value.
 - The connect timeout (10 s) and the request timeout (30 s) are fixed constants, with no option.
 - There is no option for a configuration set, and `ConfigurationSetName` is never sent. A default configuration set on the sending identity still applies (see `docs/ses-setup.md`).
