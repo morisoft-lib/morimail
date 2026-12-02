@@ -159,8 +159,10 @@ At-least-once: a send that ends in a timeout or a dropped connection after SES r
 Copy the example campaign to a directory outside the repository. Run this from the repository root:
 
 ```bash
-mkdir -p ~/morimail-campaigns && cp -r morimail-sample-serial/example-campaign ~/morimail-campaigns/first-test
+mkdir -p ~/morimail-campaigns && test ! -e ~/morimail-campaigns/first-test && cp -r morimail-sample-serial/example-campaign ~/morimail-campaigns/first-test
 ```
+
+The copy target must not exist yet. If `first-test` is already there (for example from the Graph guide), the command copies nothing, because `cp -r` into an existing directory would create `first-test/example-campaign` and the commands below would not find `account-ses.properties`. Move or delete the old directory first, or use another name here and in every later command.
 
 Edit `account-ses.properties` in the copy. The copy also holds the Graph `account.properties`, which this guide does not use. Start from `account-ses.properties`, not from a Graph account file with `transport` changed, because keys of the other transport are still read and can stop pre-flight. The file uses these keys:
 
