@@ -155,7 +155,8 @@ class SesAccountTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://email-fips.us-east-1.api.aws", "http://localhost:1", "http://127.0.0.1:1"})
+    @ValueSource(strings = {"https://email-fips.us-east-1.api.aws", "http://localhost:1", "http://127.0.0.1:1",
+        "https://example.org:65535", "https://example.org:443/prefix"})
     void baseUrlAcceptsHttpsAndLoopback(String url) {
         assertThatCode(() -> account().option("baseUrl", url).build()).doesNotThrowAnyException();
     }
@@ -177,7 +178,7 @@ class SesAccountTest {
 
     /** The JDK client accepts such a port at parse time and throws an unchecked exception on send. */
     @ParameterizedTest
-    @ValueSource(strings = {"https://example.org:99999", "https://example.org:0"})
+    @ValueSource(strings = {"https://example.org:99999", "https://example.org:65536", "https://example.org:0"})
     void baseUrlPortMustBeInRange(String url) {
         assertRejected(account().option("baseUrl", url),
                 "option baseUrl must be an absolute https URL (http only for localhost)", url);
