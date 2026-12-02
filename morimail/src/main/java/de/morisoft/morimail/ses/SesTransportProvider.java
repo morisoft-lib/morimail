@@ -160,8 +160,9 @@ public final class SesTransportProvider implements TransportProvider {
      * True for https, and for http only when the host is this machine (a test server). A query, a
      * fragment or user info is refused: the send path is appended to the text, so they would move
      * the path that is signed away from the path that is sent. A port outside 1 to 65535 is
-     * refused here, because the HTTP client would throw an unchecked exception on the first send. A {@code %} in the
-     * path is refused because the path is signed once as written, not encoded a second time.
+     * refused here, because the HTTP client would throw an unchecked exception on the first send.
+     * A {@code %} in the path is refused because the path is signed once as written, not encoded a
+     * second time.
      */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
