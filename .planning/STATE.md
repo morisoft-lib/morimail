@@ -6,10 +6,10 @@ current_phase: 12
 current_phase_name: SES Docs
 status: verifying
 stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-12-02T05:49:22.785Z"
+last_updated: "2026-12-02T06:17:09.786Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 12 execution started
-state_head: 9626fc49dbad0caddcf8e5c2526514093539201b
+state_head: 3a266c49b95770c791645b184efe7ae3a115a33e
 progress:
   total_phases: 3
   completed_phases: 2
@@ -158,6 +158,7 @@ None yet.
 | 261124-my2 | Two dev account files (certificate, secret) instead of a toggle, plus a hint when secretEnv holds a value | 2026-11-24 | b49dc7a | [261124-my2-dev-account-files-without-toggles-plus-a](./quick/261124-my2-dev-account-files-without-toggles-plus-a/) |
 | 261201-etc | Give the serial-mail CLI a real --help option (found in phase 11 UAT) | 2026-12-01 | e4159a7 | [261201-etc-give-the-serial-mail-cli-a-real-help-opt](./quick/261201-etc-give-the-serial-mail-cli-a-real-help-opt/) |
 | 6 | Mark UnrecognizedClientException live-confirmed in 11-LIVE-FINDINGS.md (phase 11 UAT run, example key) | 2026-12-02 | e59f1dd | — |
+| 7 | Reword the signature-name comment in the SesTransport error table | 2026-12-02 | 3a266c4 | — |
 
 ### Roadmap Evolution
 
