@@ -17,7 +17,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Fails the build when the core breaks the dependency rules of the spec. It checks the source
  * text of the files directly in the core package, after comments are removed; it does not look
- * at bytecode, reflection or string contents.
+ * at bytecode, reflection or string contents. The comments are removed by pattern, not by a
+ * parser, so a {@code //} or {@code /*} inside a string literal also drops the code after it on
+ * that line (or up to the next comment end), and a reference there goes unseen.
  *
  * <ul>
  *   <li>The core imports only {@code java.*}, and names no other qualified type either. Only
