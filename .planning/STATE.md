@@ -5,16 +5,16 @@ milestone_name: Amazon SES Support
 current_phase: 12
 current_phase_name: SES Docs
 status: executing
-stopped_at: Phase 12 context gathered
-last_updated: "2026-12-02T05:35:38.132Z"
-last_activity: 2026-12-01
-last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: 7662a49992431f18fc71ea69c8ba6cd646d7083e
+stopped_at: Completed 12-01-PLAN.md
+last_updated: "2026-12-02T05:42:28.142Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 12 execution started
+state_head: 9eb594db4075217b286cd25411638ca00aa7aed3
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 10
-  completed_plans: 7
+  completed_plans: 8
   percent: 67
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Phase 12 — SES docs
+**Current focus:** Phase 12 — SES Docs
 
 ## Current Position
 
-Phase: 12 (SES Docs) — READY TO EXECUTE
-Plan: Not started
+Phase: 12 (SES Docs) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-01 - Completed quick task 261201-etc: Give the serial-mail CLI a real --help option (found in phase 11 UAT)
+Last activity: 2026-12-02 — Phase 12 execution started
 
 Progress: [███████░░░] 67%
 
@@ -107,6 +107,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P01 | 3 min | 2 tasks | 4 files |
 | Phase 11 P02 | 4 min | 2 tasks | 8 files |
 | Phase 11 P03 | 9 min | 3 tasks | 6 files |
+| Phase 12 P01 | 5 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,7 @@ v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milest
 - [Phase 11]: 11-02: transport values matched exactly (graph, ses); anything else, including SES in capitals, stops pre-flight with a value-free message
 - [Phase 11]: 11-03: both SES account files ship sessionTokenEnv commented out (a present key with an empty variable fails pre-flight); alternative: empty token variable counts as no token (one line in SerialMail.sesMailer)
 - [Phase 11]: 11-03: .env.sample SES lines are empty, six commented example lines, hint only for the secret and the session token (D-13 reading, owner may correct)
+- [Phase 12]: 12-01: SES in spec 10.5 uses #### subheadings; the full error table lives in the spec only and architecture.md links to it; deviations from the AWS docs are a one-line list in 10.5 plus evidence in architecture.md
 
 ### Pending Todos
 
@@ -170,9 +172,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T04:38:41.238Z
-Stopped at: Phase 12 context gathered
-Resume file: .planning/phases/12-ses-docs/12-CONTEXT.md
+Last session: 2026-12-02T05:42:27.889Z
+Stopped at: Completed 12-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
