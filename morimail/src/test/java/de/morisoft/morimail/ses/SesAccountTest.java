@@ -183,10 +183,11 @@ class SesAccountTest {
                 "option baseUrl must be an absolute https URL (http only for localhost)", url);
     }
 
-    /** A path prefix with a percent sign would be signed single-encoded and rewritten on port 443. */
+    /** A path character that an encoding changes would make the signed path differ from the sent one. */
     @ParameterizedTest
-    @ValueSource(strings = {"https://example.org/a%20b", "https://example.org:443/a%2Fb"})
-    void baseUrlPathMustHaveNoPercentSign(String url) {
+    @ValueSource(strings = {"https://example.org/a%20b", "https://example.org:443/a%2Fb", "https://example.org/a+b",
+        "https://example.org/a:b", "https://example.org/ä"})
+    void baseUrlPathMustBePlain(String url) {
         assertRejected(account().option("baseUrl", url),
                 "option baseUrl must be an absolute https URL (http only for localhost)", url);
     }

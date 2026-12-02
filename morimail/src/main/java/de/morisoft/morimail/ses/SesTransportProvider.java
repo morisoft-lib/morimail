@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
  *   <li>{@code sessionToken}, optional: printable ASCII without spaces; a blank value counts as
  *       absent.
  *   <li>{@code baseUrl}, optional: an absolute {@code https} URL with a host, a port from 1 to
- *       65535 if one is given, no {@code %} in the path, and no query, fragment or user info;
+ *       65535 if one is given, only ASCII letters, digits and {@code -._~/} in the path, and no
+ *       query, fragment or user info;
  *       {@code http} is accepted only for {@code localhost}, {@code 127.0.0.1} and
  *       {@code [::1]}. It defaults to
  *       {@code https://email.}<i>region</i>{@code .amazonaws.com}; a FIPS or dual-stack host is
@@ -39,6 +40,7 @@ import java.util.regex.Pattern;
 public final class SesTransportProvider implements TransportProvider {
 
     private static final Pattern REGION = Pattern.compile("[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}");
+    private static final Pattern PLAIN_PATH = Pattern.compile("[A-Za-z0-9._~/-]*");
 
     /** Creates the provider. */
     public SesTransportProvider() {
@@ -161,14 +163,14 @@ public final class SesTransportProvider implements TransportProvider {
      * fragment or user info is refused: the send path is appended to the text, so they would move
      * the path that is signed away from the path that is sent. A port outside 1 to 65535 is
      * refused here, because the HTTP client would throw an unchecked exception on the first send.
-     * A {@code %} in the path is refused because the path is signed once as written, not encoded a
-     * second time.
+     * The path may hold only ASCII letters, digits and {@code -._~/}, because it is signed once as
+     * written, not encoded a second time; these are the characters that no encoding changes.
      */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
         int port = uri.getPort();
         if (host == null || port == 0 || port > 65535 || uri.getRawQuery() != null || uri.getRawFragment() != null
-                || uri.getRawUserInfo() != null || uri.getRawPath().indexOf('%') >= 0) {
+                || uri.getRawUserInfo() != null || !PLAIN_PATH.matcher(uri.getRawPath()).matches()) {
             return false;
         }
         if ("https".equalsIgnoreCase(uri.getScheme())) {
