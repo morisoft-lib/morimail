@@ -45,7 +45,7 @@ import org.junit.jupiter.api.io.TempDir;
  *   <li>{@code MORIMAIL_DEV_SES_TO} (required): the recipient; while the account is in the SES
  *       sandbox it must be verified too.
  *   <li>{@code MORIMAIL_DEV_SES_UNVERIFIED_FROM} (optional): an address SES has not verified;
- *       enables the unverified-sender probe, which expects a refusal.
+ *       enables the unverified-sender probe, which expects a {@link PermanentMailException}.
  *   <li>{@code MORIMAIL_DEV_SES_SIZE_PROBE} (optional): any value enables the 30 MB probe, which
  *       sends one mail with a 29,980,000-byte attachment and prints the seconds it took.
  * </ul>
@@ -242,6 +242,7 @@ class LiveSesTest {
             mailer(secretAccessKey).send(mail);
         } catch (MailException | RuntimeException e) {
             line("unverified-from", describe(e));
+            assertThat(e).isInstanceOf(PermanentMailException.class);
             return;
         }
         line("unverified-from", "accepted");
