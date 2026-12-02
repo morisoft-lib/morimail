@@ -1,6 +1,6 @@
 ---
 phase: 10-ses-transport
-reviewed: 2026-11-30T00:00:00Z
+reviewed: 2026-12-02T00:00:00Z
 depth: standard
 files_reviewed: 12
 files_reviewed_list:
@@ -19,96 +19,67 @@ files_reviewed_list:
 findings:
   critical: 0
   warning: 2
-  info: 3
-  total: 5
-  necessity: 1
+  info: 2
+  total: 4
+  necessity: 0
 status: issues_found
 ---
 
 # Phase 10: Code Review Report
 
-**Reviewed:** 2026-11-30
+**Reviewed:** 2026-12-02
 **Depth:** standard
 **Files Reviewed:** 12
 **Status:** issues_found
 
 ## Summary
 
-I reviewed the SES transport (signer, transport, provider), the one-line built-in list change, the generalised import-rule test, the registry test edits, the five SES unit-test classes and `LiveSesTest`. I read the files in full, except `TransportRegistryTest`. For that file I read only the SES-related tests (lines 205-254) and a grep of its SES lines. I did not run the build, the tests or the live test, and I sent no network request.
+Re-review of the SES transport after phases 11 and 12. The three fixes from `10-REVIEW-FIX.md` (query/fragment/user-info refusal in `secureOrLoopback`, printable rule for `secretAccessKey`, 1.1 s pacing in `LiveSesTest`) are in place and correct. The new `SesAccountTest` rows match the provider code, and the pacing `@BeforeEach` never runs for a skipped class. They did not introduce new defects. SigV4 signing, the canonical request layout, the error-type cleaning order (colon, then hash), the A3 fallback (401/403 with no known type is auth-required), the validate limits and their boundary arithmetic (checked: 29,987,709 bytes gives exactly 40,000,000) and the RFC 2047 splitting all hold up. The 68-byte display-name claim in `LiveSesTest` is correct (computed). The two warnings are both gaps in `baseUrl` handling. The earlier WR-01 fix closed the query/fragment/user-info part but left two adjacent holes that I reproduced on the JDK. The necessity pass found nothing provable: the unseen signature error names in `AUTH_TYPES` read network data, so they fall under the trust-boundary exclusion.
 
-The code follows the intended design in 10-RESEARCH.md and CLAUDE.md:
-- The signer is a single static function with an injected `Instant`, and it is covered by the AWS suite vectors plus the two SES-shaped vectors.
-- The signed host and the sent host are normalised together.
-- The same `byte[]` is hashed and sent.
-- Error messages carry only the status, an allow-listed type and an allow-listed request id.
-- No credential, token or body is logged, and `SesTransport` has no `toString`.
-- The public type carries thread-safety Javadoc.
-- The core boundary is limited to one list line and the import test.
-
-I found no security vulnerability and no data-loss bug. The remaining defects are a misconfiguration path that is reported with the wrong error category, a live-test pacing problem, and a few robustness and guard-test gaps.
+No `<structural_findings>` block and no external reviewer evidence were provided.
 
 ## Warnings
 
-### WR-01: `baseUrl` with a query, fragment or encoded path yields a wrong endpoint, and the failure is reported as bad credentials
+### WR-01: `baseUrl` with an out-of-range port builds an account, then `send` throws a raw `IllegalArgumentException`
 
-**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java:139-153`, `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:133-148`
-**Issue:** `checkedBaseUrl` accepts any parseable absolute URL with a host. It does not reject a query, a fragment or user info. `endpointOf` then appends the send path to the raw text. For `https://email.eu-central-1.amazonaws.com?x=1`, the result is `...amazonaws.com?x=1/v2/email/outbound-emails`. In that URI the path is empty and everything after `?` is the query.
-- The JDK sends `POST /?x=1/v2/email/outbound-emails`.
-- `send` signs `endpoint.getRawPath()`, which is `""`, with an empty canonical query.
-- The wire request and the signed request therefore disagree.
-- SES answers 403 `SignatureDoesNotMatch` or a similar type, which maps to `AuthRequiredException`.
-- The consumer is told to fix credentials when the real fault is a malformed option.
-
-A fragment (`...amazonaws.com#a`) behaves the same way. It posts to `/` and signs an empty path.
-
-A related case is a path prefix that contains percent-encoded or special characters. It is signed as given (`getRawPath()`), but AWS canonicalisation for non-S3 services encodes each path segment a second time. The default endpoint has no prefix, so only `baseUrl` users are affected.
-
-**Fix:** Reject these in the provider so the failure is a key-only message at account build:
+**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java:163-174` (reaching `SesTransport.java:378`)
+**Issue:** `secureOrLoopback` checks scheme, host, query, fragment and user info, but not the port. `URI.create("https://example.org:99999")` parses with port 99999 (reproduced). The account builds without error. On the first `send`, `HttpClient.send` throws `java.lang.IllegalArgumentException: port out of range:99999` (reproduced against the JDK client). `send` only catches `IOException` and `InterruptedException`, so the unchecked exception escapes a method declared `throws MailException`. A consumer that handles `MailException` categories (transient, permanent, auth-required) sees none of them. Rule 0 and SES-02 both say a bad option should fail at account build with a message naming the key. The same call also reports nothing for `https://example.org:0`.
+**Fix:** Reject it where the other `baseUrl` rules live:
 ```java
-private static boolean secureOrLoopback(URI uri) {
-    if (uri.getHost() == null || uri.getRawQuery() != null || uri.getRawFragment() != null
-            || uri.getRawUserInfo() != null) {
-        return false;
-    }
-    ...
+int port = uri.getPort();
+if (host == null || port > 65535 || port == 0 || uri.getRawQuery() != null
+        || uri.getRawFragment() != null || uri.getRawUserInfo() != null) {
+    return false;
 }
 ```
-Add a `SesAccountTest` row for `https://example.org?x=1`, `https://example.org#a` and `https://u:p@example.org`. `SesAccountTest` already has the parameterised `baseUrlMustBeHttpsOrLoopback`.
+Add `https://example.org:99999` to `baseUrlMustHaveNoQueryFragmentOrUserInfo` (or a sibling test).
 
-### WR-02: `LiveSesTest` sends four mails back to back, which can breach the sandbox rate of 1 mail per second
+### WR-02: A percent-encoded `baseUrl` path prefix is rewritten on port 443 and signed single-encoded
 
-**File:** `morimail/src/test/java/de/morisoft/morimail/LiveSesTest.java:170-208` (and `227-270`)
-**Issue:** The research (quotas table, 10-RESEARCH.md "Limits") records the SES sandbox limit as 200 mails per 24 h and 1 mail per second. The live class runs the plain, umlaut, pdf and inline sends one after the other with no pause, plus the optional probes. A 100-300 ms round trip to SES means consecutive sends can land inside the same second. SES then answers with a throttling type, which this transport maps to `TransientMailException` by design. `sendAndReport` rethrows that exception, so a test run can fail for a reason that has nothing to do with the code under test. It would also pollute the owner's sanitised report with a spurious `ThrottlingException` row, and the owner uses that report to correct the error table.
+**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:137-152` and `:369`
+**Issue:** Two related problems with a path prefix that contains `%`.
+1. `endpointOf` rebuilds the URI with the seven-argument constructor when the port is an explicit default (443 or 80). That constructor takes the decoded `getPath()`, so `https://example.org:443/a%2Fb/...` becomes `/a/b/...` (reproduced: `/a%2Fb%20c/v2/...` turns into `/a/b%20c/v2/...`). Without the explicit port the raw path is kept. The same prefix therefore gives different request paths depending on whether `:443` is written.
+2. `send` signs `endpoint.getRawPath()` once. For non-S3 services SigV4 requires the canonical URI to be URI-encoded a second time (`%20` signs as `%2520`). A prefix with encoded characters would therefore fail signature checks at any gateway that verifies it.
 
-**Fix:** Add a short pacing step before each real send in the test helper, for example:
-```java
-private static void pace() throws InterruptedException { Thread.sleep(1_100); }
-```
-Call it at the start of `sendAndReport` and of the probes that send. The test already declares broad `throws`. Alternatively, document the rate in the Javadoc and have the owner run the cases individually.
+The default endpoint has no prefix and is unaffected, and the prior fix deliberately left the encoded-prefix case alone. The `:443` rewrite is a new, provable inconsistency in code that claims "the host the signer sees is the host the JDK sends".
+**Fix:** The simplest option under Rule 0 is to refuse a `%` in the path in `secureOrLoopback` (`uri.getRawPath().indexOf('%') >= 0`) and state it in the Javadoc next to the other `baseUrl` rules. Alternatively, in `endpointOf`, drop the explicit port by string replacement instead of the decoded multi-argument constructor, and double-encode the path in `SigV4.sign`. Add a `SesAccountTest` row for `https://example.org/a%20b`.
 
 ## Info
 
-### IN-01: `secretAccessKey` is not checked for whitespace or control characters
+### IN-01: `unverifiedSenderProbe` counts any failure as a pass
 
-**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java:89-94`
-**Issue:** `accessKeyId` and `sessionToken` are rejected at account build if they contain whitespace or control characters. `secretAccessKey` only has to be non-blank. A secret read from an environment variable or file with a trailing newline or space is accepted. It then produces a valid-looking but wrong signature, and the first send fails with a 403 that is reported as `AuthRequiredException`. `LiveSesTest.env` (line 88-91) has the same gap, because it only tests `isBlank()`. This is the most common way a pasted secret goes wrong, and the build-time check is cheap.
-**Fix:** Apply the same `printable(text)` rule to `secretAccessKey` and extend the message ("option secretAccessKey must be a non-blank printable ASCII text"). Update the exact-message assertion in `SesAccountTest.secretAccessKeyMustNotBeBlank`.
+**File:** `morimail/src/test/java/de/morisoft/morimail/LiveSesTest.java:243-246`
+**Issue:** The probe catches every `MailException | RuntimeException` and returns, so a bad key, a network drop or a throttle all print a failure line and pass. Its Javadoc says it "expects a refusal". It checks nothing about which refusal. The owner reads the printed line, so this is a reliability issue of the probe rather than a build issue (the test is excluded from `verify`).
+**Fix:** Assert the expected category, for example `assertThat(e).isInstanceOfAny(SenderRejectedException.class, PermanentMailException.class)`, after printing the line. If SES answers differently, the owner needs that result to correct the table.
 
-### IN-02: `ImportRulesTest` comment stripping can hide a violation on the same line or file region
+### IN-02: `ImportRulesTest` comment stripping also removes code after `//` inside string literals
 
 **File:** `morimail/src/test/java/de/morisoft/morimail/ImportRulesTest.java:41-42, 135-139`
-**Issue:** `LINE_COMMENT` (`//[^\n]*`) also matches the `//` inside a string such as `"https://..."`, so it removes the rest of that line, including any package mention after the literal. `BLOCK_COMMENT` is lazy and starts at any `/*`, including one inside a string such as `"text/*"`, so it can swallow code up to the next `*/`. The Javadoc already says the test "does not look at ... string contents", but the stripping goes further and hides code. The new `ses` files contain `"https://email."` literals, which makes the case realistic. This is a pre-existing weakness, and the new SES line makes it easier to trigger. No violation is hidden today.
-**Fix:** Either remove comments with a small scanner that skips string literals, or document the limit next to the two patterns. The current red check (a throw-away import line) only proves the plain-import path.
-
-### IN-03: Already-defended-elsewhere: `PERMANENT_TYPES` repeats the status-class fallback
-
-**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:93-95, 418-420`
-**Category:** necessity
-**Issue:** Every entry in `PERMANENT_TYPES` is documented with HTTP 400, 404 or 413 (see the status column in `SesErrorMappingTest.errorTypeRows`, lines 127-133). For those statuses the fallback at lines 425-428 already returns `PermanentMailException` with the same message, so the set changes behaviour only for a permanent type delivered with 401, 403, 408, 429 or 5xx. That is unlikely but not shown to be impossible. Hence Info, not Warning. The rows are required by SES-07 and D-07 (one stub per row), so I do not recommend removing them without the owner. They are a readable record of intent.
-**Fix:** Either keep the set and add a comment that it only documents names (the status fallback gives the same result), or drop it after the live test shows that no permanent type arrives with a non-4xx status. Record the decision in `docs/architecture.md`.
+**Issue:** `LINE_COMMENT` (`//[^\n]*`) runs over raw source, so it cuts the rest of any line holding a URL string. `SesTransportProvider.java:123` (`"https://email." + region + ...`) is such a line. `BLOCK_COMMENT` likewise treats `/*` inside a string as a comment start and can swallow code up to the next `*/`. A forbidden reference placed after such a literal on the same line would go unseen. The class Javadoc admits it does not look at string contents, but it does not mention that code after one can be dropped. No violation exists today.
+**Fix:** Strip comments with a small scanner that skips string and char literals, or add a sentence to the Javadoc naming the limitation. Low priority.
 
 ---
 
-_Reviewed: 2026-11-30_
+_Reviewed: 2026-12-02_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
