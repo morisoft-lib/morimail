@@ -1,6 +1,6 @@
 ---
 phase: 10-ses-transport
-verified: 2026-11-30T17:30:00Z
+verified: 2026-12-02T09:00:00Z
 status: passed
 score: 5/5 must-haves verified
 covered_files:
@@ -25,35 +25,34 @@ covered_files:
   - "morimail/src/test/java/de/morisoft/morimail/ses/SesRequestTest.java"
   - "morimail/src/test/java/de/morisoft/morimail/ses/SesValidateTest.java"
   - "morimail/src/test/java/de/morisoft/morimail/ses/SigV4Test.java"
-covered_digest: "v4:sha256:8434743ac59765236aec4657258ab482fcd389c041c9d3e52bec46c37b4394ab"
+covered_digest: "v4:sha256:bf8dede75346eed55a89e74d2bced3dc4ab4f484de52ffbecfa8af741997f74a"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Run LiveSesTest with -Plive (owner only) against a sandbox SES account: plain send, umlaut subject and display name, PDF attachment, inline image"
-    expected: "SES accepts the SigV4 signature (HTTP 200, MessageId) for each case; the signature has only been proven against AWS's published vectors and WireMock, never against real SES"
-    why_human: "Project rules forbid Claude from sending real mail or calling AWS. This is the phase STOP checkpoint."
-  - test: "Open the live umlaut mail and the inline-image mail in real mail clients"
-    expected: "The multi-word RFC 2047 sender name (joined by single spaces) and the UTF-8 subject display correctly; the inline image shows in the HTML body through its bare cid"
-    why_human: "Client rendering of encoded-words and cid resolution cannot be observed offline (assumptions A4 and A5)."
-  - test: "Read the error-type names from the owner's live run (wrong secret, unverified sender, size probe)"
-    expected: "Confirms or corrects A1 (InvalidSignatureException and SignatureDoesNotMatch are not on the AWS CommonErrors page, listed as hypotheses) and A2 (request id arrives in x-amzn-RequestId)"
-    why_human: "Real SES error names are only observable live. Phase 11 starts from this report."
-  - test: "Owner decision A3: an unknown 401 or 403 (no known error type) maps to AuthRequiredException"
-    expected: "Owner accepts this, or asks for permanent. SES-07 and ROADMAP criterion 4 say 'any other 4xx are permanent'; the code and docs/architecture.md deviate on purpose for 401 and 403 only (one if in SesTransport.failure)"
-    why_human: "A recorded design deviation from requirement wording that needs the owner's decision."
-  - test: "Push commits after b4086e9 and watch the Temurin 17 CI run"
-    expected: "CI green on JDK 17 (signer HexFormat, HMAC and SHA-256, WireMock tests)"
-    why_human: "Only JDK 21 is installed locally. CI on 17 was green on b4086e9 (plan 10-01) but the later commits have not been pushed or checked on 17."
+re_verification:
+  previous_status: passed
+  previous_score: 5/5
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 10: SES Transport Verification Report
 
 **Phase Goal:** A Java developer can build an account with transport `ses` and send one templated mail through it, with HTML and text, attachments and inline images. The request is signed with AWS Signature V4 on the JDK, and a failure comes back as transient, permanent or auth-required. All of it is proven offline.
-**Verified:** 2026-11-30
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-02
+**Status:** passed
+**Re-verification:** Yes. The earlier report went stale because phases 11 and 12 changed two covered files (`SesTransport.java` and `docs/architecture.md`) and SES-07 was reworded. Every truth was re-checked against the current code, not carried over.
 
-The offline goal is met. Nothing here is a gap. The open items need the owner: the live run, client rendering, one owner decision and the Java 17 CI round-trip.
+The phase goal is met. This pass found no gaps and no regression. The five human items of the earlier report are all closed by the owner's `10-UAT.md` (status complete, 5/5 pass, live run on 2026-12-01), so nothing needs a human now.
+
+## What changed since the last report, and what I checked
+
+| Change | Commit | Check | Result |
+|--------|--------|-------|--------|
+| `SesTransport.java`: two comments and the Javadoc of `failure` now cite owner decision A3 and the live run | 807adf9 | `git show 807adf9 -- morimail/src/main` shows comments only, no code line changed. Read `failure()` (lines 402-430) against the current SES-07 text. | Code matches SES-07 (details under truth 4). |
+| `REQUIREMENTS.md` SES-07 reworded: a 401 or 403 with no known error type is auth-required; `MessageRejected` and any other 4xx are permanent | 807adf9 | Compared word by word with the code and the tests. | Matches. |
+| `docs/architecture.md`: SES section and AWS differences settled in phase 12 | 9eb594d, 6d1d9be, fb7b362, d4b5e3d | Read lines 46-70 and 97-114 against the code. | Every claim I checked holds (see Documentation below). |
+| Source since the last SES change | `git diff e6d995d HEAD --stat -- morimail/src` | 5 insertions and 4 deletions in `SesTransport.java`, nothing else in main or test. | No other drift. |
 
 ## Goal Achievement
 
@@ -61,114 +60,98 @@ The offline goal is met. Nothing here is a gap. The open items need the owner: t
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | The signer reproduces AWS test-suite signatures on the JDK only. A session token is sent and signed, and a blank one adds no header. The signed `host` equals the `Host` header the JDK sent. | VERIFIED | `SigV4.java` uses `MessageDigest`, `Mac(HmacSHA256)` and `HexFormat` only. `SigV4Test` (8 tests) asserts get-vanilla `5fa00fa3...`, post-x-www-form-urlencoded and post-sts-header-before. I recomputed both SES-shaped vectors independently in Python (`975374ea...`, `82f0e719...`) and they match the test constants. `SesRequestTest.plainTextMailIsOneSignedSendEmailPost` re-signs with the `Host` header WireMock received (`localhost:<random port>`) and asserts equality with the sent Authorization. The token test and the blank-token test (null, empty and spaces) pass. `endpointDropsTheDefaultPortAndKeepsOthers` covers port normalisation. |
-| 2 | An account with transport `ses` builds with `region`, `accessKeyId`, `secretAccessKey` and optional `sessionToken`, with no `TokenProvider`. `ses` resolves from the built-in list. A missing key, unknown key, malformed region and non-null auth each fail naming the key and never the value. | VERIFIED | `SesTransportProvider.create` has a switch over known keys; the messages are fixed texts with the key. `BuiltInTransports` returns `List.of(graph, ses)`. `TransportRegistryTest` asserts the list is exactly graph and ses, that the ServiceLoader ids do not include ses, and that `find("ses")` returns `SesTransportProvider`. `SesAccountTest` has 38 tests, including `assertRejectedWithoutAnyPart` for secret values, and the review-fix rows for baseUrl query, fragment and user info. |
-| 3 | Through `Mailer` to WireMock, a mail within the limits goes out as one SES v2 `SendEmail` POST with display name (RFC 2047), To, Cc, Bcc, Reply-To, a UTF-8 subject, HTML and text alternatives, BASE64 `ATTACHMENT` parts (bytes above 0x7F intact) and `INLINE` parts with bare content IDs. A mail outside the limits is rejected by `validate` before any request. | VERIFIED | `SesTransport.requestBody` builds `Content.Simple` with `Html` and `Text` both sent, and `ContentTransferEncoding=BASE64` always. `SesRequestTest.fullMailArrivesAsTheDocumentedJson` checks the full JSON, and `attachmentBytesAboveSevenBitDecodeIntact` sends all 256 byte values and decodes them. The inline test checks `INLINE` with `ContentId` `logo` and `cid:logo` in the HTML. Name tests cover plain, quoted and encoded forms, and long names split at code points into words of at most 75 characters. `SesValidateTest` (31 tests) checks 50/51 recipients, file name 255/256, content type and content ID 78/79, blocked extensions, non-ASCII local part by field and index, and the size estimate with an exact boundary. `mailerRejectsBeforeAnyRequest` checks that no request is made. Messages name the field or file and the limit, never an address. |
-| 4 | One stub per error-table row proves the mapping, with the error type first (header, `__type`, `code`) and the status class as fallback. Transient comes with `retryAfter`. A body holding an address, ARN and canonical request leaves none of them in the message. | VERIFIED | `SesErrorMappingTest` has 48 tests. `errorTypeRows` has 26 rows over transient, auth, sender-rejected and permanent types. `statusRows` covers the fallback. `typeIsReadFromHeaderThenTypeFieldThenCode`, `retryAfterIsReadAsSeconds` and `droppedConnectionIsTransient` are included. A timeout is transient. A redirect is not followed. `hygieneStubLeavesNoAddressArnOrCanonicalRequest` asserts the exact message `SES SendEmail failed: HTTP 400, code MessageRejected, request-id -`. See human item A3 for the deliberate 401/403 fallback. |
-| 5 | The provider and transport Javadoc state thread safety. The core, `graph` and `entra` are unchanged except the built-in list line and the import-rule test. `ImportRulesTest` keeps `ses` apart and was seen red. `./mvnw verify` is green offline. `LiveSesTest` is skipped by default and covers the four cases. | VERIFIED | Both classes state concurrent-use safety in Javadoc. `git diff 2fa5523 HEAD` on `src/main` touches only `BuiltInTransports.java` (+6/-2) and the three `ses` files. `eightThreadsSendThroughOneMailer` runs 40 sends from 8 threads. I ran the red check in a throw-away copy outside the repo: an `import ...ses.SesTransportProvider` line in `GraphTransportProvider` fails `ImportRulesTest` with `mentions de.morisoft.morimail.ses`. I ran `./mvnw -B -ntp -o verify` at HEAD and got BUILD SUCCESS with 179 tests in the sample module. The scoped release build (`-Prelease verify -Dgpg.skip -pl morimail,morimail-html -am`) is also green and built the Javadoc jar. `LiveSesTest` has `@Tag("live")`, produces no surefire report in the default build, and has four send cases (plain, umlaut, PDF, inline) plus probes. |
+| 1 | The signer reproduces AWS test-suite signatures on the JDK only. A session token is sent and signed, and a blank one adds no header. The signed `host` equals the `Host` header the JDK sent. | VERIFIED | `SigV4.java` (112 lines) is unchanged since the phase. `SigV4Test` ran again: 8 tests, 0 failures. `SesRequestTest` ran again (28 tests, 0 failures); it re-signs with the `Host` header WireMock received on a random port and compares it with the sent Authorization. The earlier independent Python recomputation of both SES-shaped vectors stays valid because the signer and its test constants have not changed. The live run of 2026-12-01 added real evidence: SES accepted the signature for plain, umlaut, PDF and inline sends (10-UAT test 1), and rejected a wrong secret as `InvalidSignatureException`. |
+| 2 | An account with transport `ses` builds with `region`, `accessKeyId`, `secretAccessKey` and optional `sessionToken`, with no `TokenProvider`. `ses` resolves from the built-in list. A missing key, unknown key, malformed region and non-null auth each fail naming the key and never the value. | VERIFIED | `SesAccountTest` 38 tests and `TransportRegistryTest` 16 tests, 0 failures. `BuiltInTransports.java` is unchanged since the phase (6 lines added against the base commit 2fa5523). |
+| 3 | Through `Mailer` to WireMock, a mail within the limits goes out as one SES v2 `SendEmail` POST with display name (RFC 2047), To, Cc, Bcc, Reply-To, a UTF-8 subject, HTML and text alternatives, BASE64 `ATTACHMENT` parts and `INLINE` parts with bare content IDs. A mail outside the limits is rejected by `validate` before any request. | VERIFIED | `SesRequestTest` 28 and `SesValidateTest` 31 tests, 0 failures, rerun now. The request-building and validate code was not touched since the phase. The owner's live run accepted the plain, umlaut, PDF and inline mails and a 29,980,000-byte attachment, and showed the umlaut and inline mails correctly in real mail clients (10-UAT tests 1 and 2). |
+| 4 | One stub per error-table row proves the mapping, with the error type first (header, `__type`, `code`) and the status class as fallback. Transient comes with `retryAfter`. A body holding an address, ARN and canonical request leaves none of them in the message. | VERIFIED | `SesErrorMappingTest` 48 tests, 0 failures, rerun now. `SesTransport.failure` checks the type sets first (`TRANSIENT_TYPES`, `AUTH_TYPES`, `SENDER_TYPES`, `PERMANENT_TYPES`) and only then the status: 429, 408 and 5xx transient with `retryAfter`, 401 and 403 auth-required, anything else permanent. This matches the current SES-07 text on every point: transient for throttling, 5xx and network failures; auth-required for bad or expired credentials, signature errors, sending paused and account suspended (all in `AUTH_TYPES`); `AccessDeniedException` sender-rejected; unknown 401 or 403 auth-required; `MessageRejected` and other 4xx permanent. The test `statusRows` pins 401 and 403 to auth-required and 400, 404 and 413 to permanent. The message is built from the status, the cleaned type and the request id only, so no free text reaches it. |
+| 5 | The provider and transport Javadoc state thread safety. The core, `graph` and `entra` are unchanged except the built-in list line and the import-rule test. `ImportRulesTest` keeps `ses` apart and was seen red. `./mvnw verify` is green offline. `LiveSesTest` is skipped by default and covers the four cases. | VERIFIED | `git diff 2fa5523 HEAD --stat -- morimail/src/main` lists only `BuiltInTransports.java` (6 lines) and the three `ses` files, so the core, `graph` and `entra` are untouched through phases 11 and 12. `ImportRulesTest` passes. The orchestrator's `./mvnw -B -ntp -o verify` was BUILD SUCCESS (529 + 71 + 209 tests, 0 failures, 0 skipped). I ran the seven SES-related test classes myself offline: 170 tests, 0 failures, BUILD SUCCESS. `LiveSesTest` is unchanged and was run by the owner with `-Plive` (7 tests, 0 failures). CI on Temurin 17 was green on 2026-12-01 (run 46590870012, `verify`, `release verify` and the offline verify; 10-UAT test 5). |
 
-**Score:** 5/5 truths verified, 0 behavior-unverified. The one behavior-dependent invariant, safety under concurrent use, has a passing test.
+**Score:** 5/5 truths verified, 0 behavior-unverified. The one behavior-dependent invariant, safe concurrent use, is exercised by `eightThreadsSendThroughOneMailer` (part of the green `SesRequestTest` run).
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `morimail/.../ses/SigV4.java` (112 lines) | JDK-only SigV4 signer | VERIFIED | Substantive and wired from `SesTransport.send`. |
-| `morimail/.../ses/SesTransport.java` (472 lines) | Request body, validate, send, error mapping | VERIFIED | Substantive, no stubs, wired from the provider. |
-| `morimail/.../ses/SesTransportProvider.java` (175 lines) | Public provider, option checks | VERIFIED | Wired from `BuiltInTransports`. |
-| `BuiltInTransports.java` | `ses` in the built-in list | VERIFIED | One list line and one import. |
-| `ImportRulesTest.java` | `ses` kept apart from `graph` and `entra` | VERIFIED | Seen red in a copy. |
-| `LiveSesTest.java` | Owner's live test | VERIFIED | Tagged `live`, skipped by default, paced at 1.1 s per case after review fix WR-02. |
-| `docs/architecture.md` | Defaults and differences from the AWS docs | VERIFIED | Records A1 to A8 and the doc differences. |
+| `morimail/.../ses/SigV4.java` | JDK-only SigV4 signer | VERIFIED | Exists, substantive, called from `SesTransport.send`. |
+| `morimail/.../ses/SesTransport.java` | Body, validate, send, error mapping | VERIFIED | Exists, substantive, no debt markers, built by the provider. |
+| `morimail/.../ses/SesTransportProvider.java` | Public provider, option checks | VERIFIED | Wired from `BuiltInTransports`. |
+| `morimail/.../BuiltInTransports.java` | `ses` in the built-in list | VERIFIED | Only list line and import changed. |
+| `ImportRulesTest.java` | `ses` kept apart | VERIFIED | Passes; seen red in the first verification. |
+| `LiveSesTest.java` | Owner's live test | VERIFIED | Run live by the owner, 7 tests green. |
+| `docs/architecture.md` | Defaults and differences | VERIFIED | Matches the code (below). |
 
 ### Key Link Verification
 
 | From | To | Via | Status |
 |------|----|-----|--------|
-| `BuiltInTransports.providers()` | `SesTransportProvider` | `List.of(...)` | WIRED |
+| `BuiltInTransports.providers()` | `SesTransportProvider` | `List.of(...)`, `TransportRegistryTest` | WIRED |
 | `SesTransportProvider.create` | `SesTransport` constructor | direct call with checked options | WIRED |
-| `SesTransport.send` | `SigV4.sign` | the same `byte[]` body is hashed and sent | WIRED |
-| `SesTransport.send` | `failure(response)` | non-2xx status | WIRED |
+| `SesTransport.send` | `SigV4.sign` | the same byte array is hashed and sent | WIRED |
+| `SesTransport.send` | `failure(response)` | any status outside 200-299 (line 387) | WIRED |
 | `Mailer` | `SesTransport.validate` | `SesValidateTest.mailerRejectsBeforeAnyRequest` | WIRED |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data | Source | Real Data | Status |
 |----------|------|--------|-----------|--------|
-| `SesTransport.requestBody` | attachment `RawContent` | `Files.readAllBytes(attachment.file())`, round-trip decoded in the tests | Yes | FLOWING |
-| `SesTransport.requestBody` | HTML, text, subject, addresses | `MailMessage` | Yes | FLOWING |
-| `SesTransport.failure` | status, type, request id | `HttpResponse` | Yes | FLOWING |
+| `SesTransport.requestBody` | attachment bytes, HTML, text, subject, addresses | `MailMessage` and the attachment files; the tests decode the posted JSON back | Yes | FLOWING |
+| `SesTransport.failure` | status, type, request id | the `HttpResponse` | Yes, and seen with real SES answers on 2026-12-01 | FLOWING |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Full offline build | `./mvnw -B -ntp -o verify` | BUILD SUCCESS. 179 tests in the sample module. SES classes: SigV4Test 8, SesAccountTest 38, SesRequestTest 28, SesValidateTest 31, SesErrorMappingTest 48, ImportRulesTest 1, all with 0 failures. | PASS |
-| Independent SigV4 recomputation | `python3 -I sig.py` (HMAC-SHA256 chain, my own code) | Both SES-shaped signatures equal the test constants | PASS |
-| Import rule goes red on a violation | `ImportRulesTest` on a copy with a `ses` import added to `graph` | Fails with the expected violation | PASS |
-| Release/Javadoc build | `./mvnw -B -ntp -o -Prelease verify -Dgpg.skip -DskipTests -pl morimail,morimail-html -am` | BUILD SUCCESS | PASS |
-| Commit identity | `git log --format=...` over the phase range | 29 commits, all Stephan Wald `<stephan@morisoft.de>` | PASS |
+| SES tests offline | `./mvnw -B -ntp -o test -pl morimail -Dtest='SigV4Test,SesAccountTest,SesRequestTest,SesValidateTest,SesErrorMappingTest,ImportRulesTest,TransportRegistryTest'` | 170 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS | PASS |
+| Full offline build | `./mvnw -B -ntp -o verify` (run by the orchestrator) | BUILD SUCCESS, 529 + 71 + 209 tests, 0 failures | PASS |
+| Last SES source change is comments only | `git show 807adf9 -- morimail/src/main` | Only comment and Javadoc lines differ | PASS |
+| Core, `graph`, `entra` untouched | `git diff 2fa5523 HEAD --stat -- morimail/src/main` | Only `BuiltInTransports.java` and the `ses` files | PASS |
 
 ### Probe Execution
 
-No probes declared by the phase. Skipped.
+The phase declares no probes. Skipped.
 
 ### Requirements Coverage
 
-All 12 phase IDs appear in REQUIREMENTS.md, marked Complete in the traceability table. No orphaned IDs.
+All 12 IDs in the phase's plan frontmatter (plans 10-01 to 10-04) appear in REQUIREMENTS.md, are marked `[x]` and Complete in the traceability table, and no further ID is mapped to Phase 10. No orphans.
 
 | Requirement | Description | Status | Evidence |
 |-------------|-------------|--------|----------|
-| SIGV-01 | SigV4 on JDK crypto, reproduces AWS vectors | SATISFIED | `SigV4Test` plus my independent recomputation |
-| SIGV-02 | Session token sent and signed, blank adds no header | SATISFIED | `sessionTokenIsSentAndSigned`, `blankSessionTokenSendsNoTokenHeader`, `blankOrMissingTokenAddsNoHeader` |
-| SIGV-03 | Signed host equals the host the JDK sends, on a random WireMock port | SATISFIED | `plainTextMailIsOneSignedSendEmailPost`, `endpointDropsTheDefaultPortAndKeepsOthers` |
+| SIGV-01 | SigV4 on JDK crypto, reproduces AWS vectors | SATISFIED | `SigV4Test`; live acceptance by SES |
+| SIGV-02 | Session token sent and signed, blank adds no header | SATISFIED | `SigV4Test` and `SesRequestTest` token cases |
+| SIGV-03 | Signed host equals the host the JDK sends | SATISFIED | `SesRequestTest` on a random WireMock port |
 | SES-01 | Account with `ses`, four options, no `TokenProvider`, built-in resolve | SATISFIED | `SesAccountTest`, `TransportRegistryTest` |
 | SES-02 | Bad options fail naming the key, not the value | SATISFIED | `SesAccountTest` |
-| SES-03 | One `SendEmail` call with sender display name (RFC 2047), To, Cc, Bcc, Reply-To, UTF-8 subject | SATISFIED | `SesRequestTest` |
-| SES-04 | HTML and text both sent as alternatives | SATISFIED | `bodiesAreSentAsTheyAre`, `fullMailArrivesAsTheDocumentedJson` |
-| SES-05 | BASE64 `ATTACHMENT` and `INLINE` parts with bare content ID | SATISFIED | `SesRequestTest` |
-| SES-06 | `validate` limits, with messages that name the file and limit and never an address | SATISFIED | `SesValidateTest` |
-| SES-07 | Error mapping, type first, status as fallback | SATISFIED, one decision open | `SesErrorMappingTest`. The unknown-401/403 fallback deviates from "other 4xx permanent" on purpose (A3, human item). |
-| SES-08 | Failure messages carry only status, cleaned type and request id | SATISFIED | `hygieneStubLeavesNoAddressArnOrCanonicalRequest`, `headerTypeIsSanitised`, `unusableTypeOrRequestIdShowsDash` |
-| SES-09 | Thread safety stated in Javadoc, other packages unchanged, offline verify green | SATISFIED | Javadoc, `git diff`, the build above |
+| SES-03 | One `SendEmail` call with display name (RFC 2047), To, Cc, Bcc, Reply-To, UTF-8 subject | SATISFIED | `SesRequestTest`; live umlaut send |
+| SES-04 | HTML and text both sent | SATISFIED | `SesRequestTest` |
+| SES-05 | BASE64 `ATTACHMENT` and `INLINE` parts with bare content ID | SATISFIED | `SesRequestTest`; live PDF and inline sends |
+| SES-06 | `validate` limits, messages name the file and limit, never an address | SATISFIED | `SesValidateTest` |
+| SES-07 | Error mapping in the current wording, including the A3 rule for 401 and 403 | SATISFIED | `SesTransport.failure` and `SesErrorMappingTest`; the code matches the reworded text, so no deviation remains |
+| SES-08 | Failure messages carry only status, cleaned type and request id | SATISFIED | `SesErrorMappingTest` hygiene tests |
+| SES-09 | Thread safety stated in Javadoc, other packages unchanged, offline verify green | SATISFIED | Javadoc, `git diff`, the green build |
+
+### Documentation (`docs/architecture.md` after phase 12)
+
+I read the SES section and the AWS differences against the code. The claims that I checked hold: the type order and the "first non-blank source, no fall-through when invalid" rule (`errorType` and the `failure` Javadoc), the status rules and A3 (`failure`), A2 (request id read only from `x-amzn-RequestId`), A4 (45-byte words, `MAX_WORD_BYTES`), A7 (default port stripped before signing), A8 (region pattern and `baseUrl` rule), HTTP/1.1 with no redirects, and "sends once and never retries". The live-confirmed list (`InvalidSignatureException`, `UnrecognizedClientException`, `MessageRejected`, `x-amzn-RequestId`) has a source for each item: 10-UAT tests 1 and 3, and the Phase 11 UAT for the unknown key id (spec.md line 487 and 11-LIVE-FINDINGS.md). I did not re-run any live check.
 
 ### Anti-Patterns Found
 
-None blocking. There are no `TODO`, `FIXME`, `XXX` or `TBD` markers in the `ses` package. No real AWS key pattern appears anywhere besides `AKIAIOSFODNN7EXAMPLE`.
+No `TODO`, `FIXME`, `XXX` or `TBD` marker in the `ses` package or `BuiltInTransports.java`. No stubs.
 
 | File | Pattern | Severity | Impact |
 |------|---------|----------|--------|
-| `ImportRulesTest.java` comment stripping (review IN-02, deferred) | `//` and `/*` inside string literals can hide a mention on that line or region | Info | No violation is hidden today. Deferred by the owner. |
-| `SesTransport.PERMANENT_TYPES` (review IN-03, kept by design) | Repeats the status-class fallback for 4xx | Info | Required by SES-07 (one stub per row). |
-| `LiveSesTest.env` | Only tests `isBlank()` on the secret, while the provider now rejects whitespace | Info | The provider catches a trailing newline when the account is built. |
-
-### Review Findings
-
-WR-01 (baseUrl with query, fragment or user info), WR-02 (live-test pacing) and IN-01 (secret printable check) were fixed in d2264f2, fc4431b, 3dd26c4 and c5305f1. I confirmed each in the code: `secureOrLoopback` rejects query, fragment and user info, the secret uses `printable`, and `LiveSesTest` has a `@BeforeEach` that sleeps 1.1 s. The matching tests pass. IN-02 is deferred and IN-03 is kept. One part of WR-01 was left on purpose: a percent-encoded path prefix in `baseUrl` is not rejected. The default endpoint has no prefix, so only an unusual `baseUrl` is affected.
+| `ImportRulesTest.java` comment stripping (review IN-02, deferred by the owner) | `//` and `/*` inside string literals could hide a mention on that line | Info | No violation is hidden today. |
+| `SesTransport.PERMANENT_TYPES` (review IN-03, kept by design) | Repeats the status-class fallback for 4xx | Info | Gives one stub per table row, as SES-07 asks. |
+| `SesTransport` comment on the type sets | Says `IncompleteSignature` was not seen live, and lists it next to the names not on the AWS pages, in a sentence that is a little hard to read | Info | Wording only; the sets are right. |
 
 ### Human Verification Required
 
-1. **Live SES run (STOP checkpoint, owner only).**
-   Test: run `LiveSesTest` with `-Plive` against a sandbox account.
-   Expected: SES accepts the signature for the plain, umlaut, PDF and inline cases.
-   Why human: no real AWS call or real mail is allowed for Claude, and the signature is proven only against published vectors and WireMock.
-2. **Client rendering.**
-   Test: open the umlaut mail and the inline-image mail in real clients.
-   Expected: the multi-word encoded sender name and subject display correctly, and the inline image shows through its cid (A4 and A5).
-   Why human: this is only visible in a real client.
-3. **Error-type names from the live run.**
-   Expected: A1 (signature error names, not on the AWS CommonErrors page) and A2 (`x-amzn-RequestId`) are confirmed or corrected.
-   Why human: only real SES shows the names. Phase 11 starts from this.
-4. **Owner decision A3.**
-   Expected: the owner accepts or rejects mapping an unknown 401/403 to auth-required. The requirement wording says other 4xx are permanent. It is one `if` in `SesTransport.failure`.
-5. **Java 17 CI.**
-   Expected: the commits after b4086e9 pass on Temurin 17. Only JDK 21 is installed here.
+None. The five items of the earlier report (live send, client rendering, live error names, owner decision A3, Java 17 CI) are recorded as pass in `/home/coder/morimail/.planning/phases/10-ses-transport/10-UAT.md` (status complete, 5 passed, 0 issues). The A3 follow-up that UAT asked for, aligning the SES-07 and ROADMAP wording with the code, is done in 807adf9 and I confirmed it against the code.
 
 ### Gaps Summary
 
-No gaps. All five roadmap criteria and all twelve requirement IDs are met offline, and I confirmed the evidence by running the build and checking the code. The status is `human_needed` because of the live-test checkpoint, the rendering and error-name checks, the A3 decision and the Java 17 CI check. The phase ends at the hard stop in ROADMAP.md before Phase 11.
+No gaps. All five roadmap criteria and all twelve requirement IDs hold against the current code, and the seven SES-related test classes pass again offline. The code, the reworded SES-07 and the architecture page agree. Phase 10 is ready.
 
 ---
 
-_Verified: 2026-11-30_
+_Verified: 2026-12-02_
 _Verifier: Claude (gsd-verifier)_
