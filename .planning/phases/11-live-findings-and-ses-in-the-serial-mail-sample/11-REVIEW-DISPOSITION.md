@@ -3,6 +3,18 @@ phase: 11
 review: 11-REVIEW.md
 titles: json
 findings:
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "Speculative SES error names are kept \"as a precaution\""
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "The signature-name comment counts are hard to follow"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "The `help` fields are written by picocli and never read"
   - id: WR-01
     severity: warning
     disposition: open
@@ -11,32 +23,20 @@ findings:
     severity: warning
     disposition: open
     title: "A timeout or I/O error after SES received the request is retried, so a mail can go out twice"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "Source comments cite planning IDs that a public reader cannot resolve"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "`runLimited` in `SesEndToEndTest` does not limit anything"
-  - id: IN-03
-    severity: info
-    disposition: open
-    title: "The hint for a secret pasted into `secretAccessKeyEnv` is missed when the secret looks like a variable name"
 open: 5
 total: 5
-recorded: 2026-12-01T08:25:21.701Z
+recorded: 2026-12-02T07:19:01.455Z
 ---
 
 # Phase 11: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
+| WR-01 | warning | open | - (not in the current review) |
+| WR-02 | warning | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
