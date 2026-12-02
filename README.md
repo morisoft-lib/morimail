@@ -1,8 +1,8 @@
 # morimail
 
-morimail is a small Java 17 library that sends templated mail through pluggable transports, one mail at a time. The built-in transport is Microsoft Graph, authenticated as an Entra app with a certificate or a client secret. The repository also holds a command-line sample, `serial-mail`. It sends one template to a CSV of recipients and keeps a journal, so a rerun skips every mail already accepted. The only runtime dependency of the library is Jackson.
+morimail is a small Java 17 library that sends templated mail through pluggable transports, one mail at a time. It has two built-in transports: Microsoft Graph, authenticated as an Entra app with a certificate or a client secret, and Amazon SES, authenticated with an AWS access key. The repository also holds a command-line sample, `serial-mail`. It sends one template to a CSV of recipients and keeps a journal, so a rerun skips every mail already accepted. The only runtime dependency of the library is Jackson.
 
-Setup is in [docs/entra-setup.md](docs/entra-setup.md). The contracts and the deviations from the Microsoft documentation are in [docs/architecture.md](docs/architecture.md).
+Setup is in [docs/entra-setup.md](docs/entra-setup.md) for Graph and in [docs/ses-setup.md](docs/ses-setup.md) for Amazon SES. The contracts and the deviations from the Microsoft and AWS documentation are in [docs/architecture.md](docs/architecture.md).
 
 ## Status
 
@@ -14,11 +14,11 @@ morimail is pre-1.0. The API may change between minor versions.
 <dependency>
   <groupId>de.morisoft</groupId>
   <artifactId>morimail</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
-0.2.0 is the current release on Maven Central. It adds inline images and the `morimail-html` helper.
+0.3.0 adds the Amazon SES transport.
 
 ## Quick start
 
@@ -153,7 +153,7 @@ The helper module turns ordinary image sources in an HTML template, such as `<im
 <dependency>
   <groupId>de.morisoft</groupId>
   <artifactId>morimail-html</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -230,7 +230,7 @@ The example campaign has `inline/logo.png`. The dry run copies it once to `out/i
 
 ## Development setup
 
-One file on the development machine holds every value the live test and the sample need. Use a test tenant and a test app registration, never production credentials.
+One file on the development machine holds every value the live test and the sample need. Use a test tenant and a test app registration, and for SES a test AWS account, never production credentials.
 
 ```bash
 cp .env.sample .env
@@ -244,7 +244,13 @@ The live test sends real mail to `MORIMAIL_DEV_TO`:
 ./mvnw -B -ntp -Plive test -pl morimail
 ```
 
-The sample reads the same variables through one of two account files: `morimail-sample-serial/dev-account.properties` for the certificate and `morimail-sample-serial/dev-account-secret.properties` for the client secret:
+`LiveSesTest` sends real mail through SES to `MORIMAIL_DEV_SES_TO` when the `MORIMAIL_DEV_SES_*` variables are set, and skips itself while they are empty, so a Graph-only `.env` keeps the live run green. To run only it:
+
+```bash
+./mvnw -B -ntp -Plive test -pl morimail -Dtest=LiveSesTest
+```
+
+The sample reads the same variables through one of three account files: `morimail-sample-serial/dev-account.properties` for the certificate, `morimail-sample-serial/dev-account-secret.properties` for the client secret and `morimail-sample-serial/dev-account-ses.properties` for Amazon SES:
 
 ```bash
 ./mvnw -B -ntp -DskipTests package -pl morimail-sample-serial -am
@@ -256,15 +262,20 @@ The dry run stops with exit code 2 and names every key whose variable is unset. 
 ## What morimail is not
 
 - Not a bulk mailer or campaign tool. It sends one mail per call, with no batching, queues, scheduling or retries; those belong to the consumer.
-- Exchange Online documents a limit of 30 messages per minute per mailbox for SMTP client submission, and 10,000 recipients per day (Microsoft's Exchange Online limits page, read 2026-11-22). Microsoft does not say whether Graph `sendMail` counts against the per-minute limit. The sample's default of 20 mails per minute stays below it either way. Tenants also have a limit for external recipients, and a sender on an onmicrosoft.com address reaches at most 100 external recipients per 24 hours. For bulk mail to external recipients, Microsoft points to Azure Communication Services.
-- Not for large attachments. Attachments must stay under 3 MiB (3 x 1024 x 1024 bytes), per file and in total. Larger files need Graph upload sessions, which morimail does not do.
-- One body per mail on Graph. When both HTML and text are given, only the HTML is sent.
+- On Graph, Exchange Online documents a limit of 30 messages per minute per mailbox for SMTP client submission, and 10,000 recipients per day (Microsoft's Exchange Online limits page, read 2026-11-22). Microsoft does not say whether Graph `sendMail` counts against the per-minute limit. The sample's default of 20 mails per minute stays below it either way. Tenants also have a limit for external recipients, and a sender on an onmicrosoft.com address reaches at most 100 external recipients per 24 hours. For bulk mail to external recipients, Microsoft points to Azure Communication Services.
+- On Graph, attachments must stay under 3 MiB (3 x 1024 x 1024 bytes), per file and in total. Larger files need Graph upload sessions, which morimail does not do.
+- On Graph, one body per mail. When both HTML and text are given, only the HTML is sent.
+- On SES, a mail may be at most 40 MB after base64 encoding (morimail estimates 40,000,000 bytes before the call) and have at most 50 recipients across To, Cc and Bcc (AWS SES quotas page, read 2026-12-02).
+- On SES, a new account starts in the sandbox in each Region: it sends only to verified addresses and domains, at most 200 messages per 24-hour period and 1 message per second (AWS, read 2026-12-02), until AWS grants production access.
+- On SES, an exhausted daily quota or sending rate comes back as `ThrottlingException`, which morimail reports as transient. The serial-mail sample retries such a mail three times and then records it as failed; a rerun after the quota has room sends the failed mails ([docs/ses-setup.md](docs/ses-setup.md), step 7).
 
 ## Delivery semantics
 
 A normal return from send means the service accepted the mail, not that it was delivered.
 
 A send that ended in a timeout may still have been accepted, so retrying after a timeout can deliver the same mail twice: delivery is at-least-once.
+
+The Graph transport sends once and repeats the call only after a 401, once, with a fresh token. The SES transport sends once and never retries.
 
 ## Tests
 
