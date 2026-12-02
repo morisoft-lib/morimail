@@ -1,6 +1,6 @@
 # morimail architecture
 
-This page summarises the contracts of morimail and the reasons for them. It records every deviation from the spec (spec §5: signatures are binding in intent) and every difference from the Microsoft documentation.
+This page summarises the contracts of morimail and the reasons for them. It records every deviation from the spec (spec §5: signatures are binding in intent) and every difference from the Microsoft documentation and the AWS documentation.
 
 ## Contracts
 
@@ -8,7 +8,7 @@ This page summarises the contracts of morimail and the reasons for them. It reco
 - **Two extension points.** `TransportProvider` (`id()`, `create(options, auth)`) and `TokenProvider` (`accessToken(scope)`). The default method `freshAccessToken(scope, rejectedToken)` lets a transport get a new token after a 401 without importing `entra`. There is no other SPI (Rule 0).
 - **Registry.** An explicit built-in list (`graph`, `ses`) plus `ServiceLoader`. A duplicate or blank id fails with `IllegalStateException` when the registry loads. An unknown id fails with an `IllegalArgumentException` that lists the available ids. Options pass to the transport unread; the transport checks them in `create` and its size limits in `validate`.
 - **Errors say what to do.** `build()` throws `InvalidMailException` naming the problem. `send` throws a checked `MailException`. `TransientMailException` means try again later, after `retryAfter()` when the service gave it. `PermanentMailException` means this mail will not be accepted as it is; beneath it are `InvalidMailException` (fix the mail) and `SenderRejectedException` (fix the sending mailbox or its grant). `AuthRequiredException` means fix the credentials or the consent. Configuration mistakes are unchecked `IllegalArgumentException` and `IllegalStateException`.
-- **Accepted, not delivered.** A normal return means the service accepted the mail. A send that timed out may still have been accepted, so a retry can deliver twice: delivery is at-least-once. The Graph transport sends once and retries only a 401, once, with a fresh token.
+- **Accepted, not delivered.** A normal return means the service accepted the mail. A send that timed out may still have been accepted, so a retry can deliver twice: delivery is at-least-once. The Graph transport sends once and retries only a 401, once, with a fresh token. The SES transport sends once and never retries.
 - **Attachments.** `build()` checks that the files exist and are readable. A file that disappears before sending is an `InvalidMailException` that names the file and never carries its content. An attachment with a `contentId` is an inline image; `build()` checks its content ID, its image type and the `cid:` references of the HTML body in both directions, and the Graph limits count it like any other attachment.
 - **Thread safety.** `Mailer`, `MailAccount`, transports and token providers are safe for concurrent use, and the records are immutable.
 - **Imports.** The core imports only the JDK, apart from the built-in list. `graph`, `entra` and `ses` do not import each other, so the lines they share (`Retry-After`, the https-or-loopback `baseUrl` check, and between `graph` and `entra` the cleaning of server text) are written twice on purpose. `ImportRulesTest` enforces this.
@@ -43,21 +43,30 @@ This page summarises the contracts of morimail and the reasons for them. It reco
 | §8.1 (`${NAME}` in account.properties) | Every value of the sample's account file may hold `${NAME}` references. Each is replaced from the environment function that `SerialMail.commandLine` passes to `SendCommand` (`System::getenv` in main, a map in the tests), the value taken literally. An unset or blank variable is one pre-flight problem `<file>: key '<key>' uses ${NAME}, which is not set or is blank` that names no value, and `AccountFile.read` then returns null, so no mail is built with the unexpanded text and no follow-on problem appears. Other text, a lone `$` included, stays as written. | One development file, `.env` from `.env.sample`, drives the live test and the sample (owner decision of 2026-11-24). Rule 0: one regular expression and no parser. The sample has two committed development account files, `dev-account.properties` for the certificate and `dev-account-secret.properties` for the client secret, so changing the credential needs no edit (owner decision of 2026-11-24). |
 | §8.1 (secretEnv, certificate.passwordEnv) | When the variable a key names is unset or empty and the key's value is not a variable name (`[A-Za-z_][A-Za-z0-9_]*`, the NAME rule, `AccountFile.VARIABLE_NAME`), the pre-flight line adds `<key> names an environment variable, it does not hold the secret itself` (the password for certificate.passwordEnv), and the value is never printed. | A secret put into secretEnv gave only "not set or is empty", which did not say what was wrong; a value that looks like a name gets no hint because it may be a real variable that is just unset. |
 
-## SES transport: defaults to check in the live test
+## SES transport
 
-Each default below is a choice that only the owner's `LiveSesTest` run can confirm, and each can be corrected afterwards in a few lines. The full description of the SES transport (options, body, limits, error table with live status) follows in Phase 12.
+The options, the body, the limits and the error table with its live status are in docs/spec.md section 10.5. This section records the contracts behind them, settled by the owner's live test of 2026-12-01 (`LiveSesTest`) and a run of the sample. The labels A1 to A8 are the names these items had before the live test.
 
-- **A3, 401 and 403 without a known error type are `AuthRequiredException`.** Every documented 401 and 403 error is a credential or permission problem, so a stray 403 stops a run instead of failing one mail. This deviates from the wording of requirement SES-07 that other 4xx are permanent. It is one `if` in `SesTransport.failure`.
-- **A1, the signature error names.** `InvalidSignatureException` and `SignatureDoesNotMatch` are hypotheses: neither is on the SES v2 CommonErrors page. A wrong secret reaches `AuthRequiredException` through the 403 fallback either way.
-- **A2, the request id.** It is read from the header `x-amzn-RequestId`. `request-id -` in a message means the header was absent.
-- **`Retry-After`** is read as whole seconds only. SES is not known to send it.
-- **A6, the 30 s request timeout.** A body near 40 MB needs about 11 Mbit/s of upload to finish in 30 s. On a slower line the send ends transient, and a retry may deliver a mail SES already accepted. The size probe prints the seconds it took.
-- **The size estimate** counts base64 without MIME line breaks, so it is about 2.6% optimistic against the limit of 40,000,000 bytes.
-- **A4, a long non-ASCII sender name.** It is sent as RFC 2047 encoded-words of at most 45 UTF-8 bytes each (a word of at most 72 characters, under the 75 of RFC 2047), split at code point boundaries and joined by a single space, by the owner's decision of 2026-11-30. The live umlaut case sends a name long enough for two words; how clients display it is checked there.
-- **Bare recipients and Reply-To (SESF-02).** Recipients and Reply-To are sent as bare addresses, without a display name.
-- **HTTP/1.1, no redirects.** The client speaks HTTP/1.1 and never follows a redirect.
+### Settled contracts
+
+- **A2, the request id.** It is read only from the header `x-amzn-RequestId`, confirmed live. `request-id -` in a message means the header was absent.
+- **A4, a long non-ASCII sender name.** It is sent as RFC 2047 encoded-words of at most 45 UTF-8 bytes each (a word of at most 72 characters, under the 75 of RFC 2047), split at code point boundaries and joined by a single space. The live umlaut case, a name long enough for two words, displayed correctly.
+- **A6, the 30 s request timeout.** It is unchanged and was not probed live. A body near 40 MB needs about 11 Mbit/s of upload to finish in 30 s. On a slower line the send ends transient, and a retry may deliver a mail SES already accepted.
 - **A7, the default port in the signed `Host`.** The JDK drops an explicit default port from `Host` (seen for http 80 on JDK 21), so the transport strips 80 and 443 before signing.
 - **A8, the region pattern.** The region must match `[a-z]{2,5}(-[a-z]+)+-[0-9]{1,2}`. A FIPS or dual-stack host goes through `baseUrl`, which must be an absolute https URL (http for loopback only) without a query, a fragment or user info, because the send path is appended to the text and signed.
+- **HTTP/1.1, no redirects.** The client speaks HTTP/1.1 and never follows a redirect.
+- **Bare recipients.** Recipients and Reply-To are sent as bare addresses, without a display name.
+- **`Retry-After`** is read as whole seconds only. SES was not seen to send it.
+- **The size estimate** counts base64 without MIME line breaks, so it is about 2.6% optimistic against the limit of 40,000,000 bytes.
+
+### Error mapping
+
+The type comes from the header `x-amzn-ErrorType`, then the body field `__type`, then the body field `code`, cut and allow-listed as the restJson1 protocol page says. A known type decides. Without one the status class decides: 429, 408 and 5xx are transient, 401 and 403 are `AuthRequiredException`, and any other status is permanent. An I/O error or a timeout is transient.
+
+- **A3, 401 and 403 without a known error type are `AuthRequiredException`.** This is settled as a deviation from the class rule that other 4xx are permanent. Every documented SES 401 and 403 is a credential or permission problem, so a stray one stops a run instead of failing one mail. Owner decision of 2026-12-01; requirement SES-07 was aligned with it. It is one `if` in `SesTransport.failure`.
+- **Live-confirmed on 2026-12-01:** `InvalidSignatureException` (HTTP 403, wrong secret), `UnrecognizedClientException` (HTTP 403, an access key id AWS does not know), `MessageRejected` (HTTP 400, a sender SES had not verified) and the `x-amzn-RequestId` header. Every other row is WireMock only.
+
+The full table with its live status is in [docs/spec.md, section 10.5](spec.md).
 
 ## Differences from the Microsoft documentation
 
@@ -85,15 +94,22 @@ Read on 2026-11-22. Where a page differs from the spec, the library follows the 
 
 ## Differences from the AWS documentation
 
-Read on 2026-11-30 (Plans 10-01 to 10-03). Where a page differs from the spec or from another page, the library follows the choice below and the difference is listed here.
+Read on 2026-11-30 (Plans 10-01 to 10-03) and re-read on 2026-12-02 while writing docs/ses-setup.md. Where a page differs from the spec or from another page, the library follows the choice below and the difference is listed here.
 
-- Subject charset (A5): the Message page says a subject may hold only 7-bit ASCII with RFC 2047 encoded-words, while the Content page says to set `Charset` for non-ASCII text. The library sends the subject as UTF-8 with `Charset` UTF-8. The live umlaut case settles it.
+- Subject charset (A5): the Message page says a subject may hold only 7-bit ASCII with RFC 2047 encoded-words, while the Content page says to set `Charset` for non-ASCII text. The library sends the subject as UTF-8 with `Charset` UTF-8. Settled by the live umlaut send of 2026-12-01: SES accepted the UTF-8 subject and it displayed correctly.
 - Unsupported attachment types: the Attachment API page links the list to `dg/mime-types.html`, which now redirects to the start page of the guide. The list is at `dg/attachments.html#mime-types` (90 entries on 2026-11-30, equal to the library's list).
 - Transfer encoding: the attachments guide names `SEVEN_BIT` as the default `ContentTransferEncoding`. The library always sends `BASE64`.
 - `ContentType`: optional, SES derives it from the file name. The library always sends it.
-- Signature error names: `InvalidSignatureException` and `SignatureDoesNotMatch` are not on the SES v2 CommonErrors page. `IncompleteSignature` is, and the library also lists `IncompleteSignatureException`. They stay in the auth-required set as hypotheses (A1).
+- Signature error names (A1): `InvalidSignatureException`, `SignatureDoesNotMatch` and `IncompleteSignatureException` are not on the SES v2 CommonErrors page (re-read 2026-12-02); `IncompleteSignature` and `UnrecognizedClientException` are. A1 is now partly live: `InvalidSignatureException` was seen on 2026-12-01 as HTTP 403 for a wrong secret, and `SignatureDoesNotMatch` and `IncompleteSignatureException` were not seen. All stay in the auth-required set.
 - Size limit: the quotas page gives "40 MB per message (after base64 encoding)" without a unit. The library uses 40,000,000 bytes.
 - Length limits: the Attachment page gives lengths (255 for the file name, 78 for the content type and the content ID) without saying chars or bytes. The library counts Java chars.
 - Recipients: the quotas page counts every To, Cc and Bcc address towards the limit of 50. The library does the same.
 - Error types: the SendEmail and CommonErrors pages list the names; the restJson1 protocol page says a client must accept the type in the header `X-Amzn-Errortype`, in a body field `__type` or in a body field `code`, cut at the first colon and then after the first hash sign. The library follows that rule and allow-lists the result.
-- Plans 10-01 to 10-03 found no further difference: the SigV4 pages, the SendEmail request shape, the error names and the extension list equalled the research notes on 2026-11-30.
+- Identity list label (read 2026-12-02): the create-identity page says Configuration > Identities, the edit page says Configuration > Verified identities. The guide uses Identities and mentions the other label.
+- Throttling name (read 2026-12-02): the SendEmail page lists `TooManyRequestsException` (429), while the quotas-errors page says an exceeded daily quota or sending rate raises `ThrottlingException`. Both are transient, and the message text is never read, so the sample cannot tell the daily quota from the rate.
+- IAM resources (read 2026-12-02): the service authorization page marks `configuration-set` optional for `ses:SendEmail`, the developer guide shows a wildcard resource, and no page says what a default configuration set needs. The guide uses the identity ARN and lists the open question as not verified live.
+- Production-access form (read 2026-12-02): Marketing or Transactional, a website URL, up to 4 contacts, a language and an acknowledgement, with no free-text use case; the initial answer comes within 96 hours.
+- Default configuration set (read 2026-12-02): it is applied only when the call names no set, which morimail never does. An address-level default overrides a domain-level one. Deleting a set that is still the default makes every send fail with a bad request, which morimail maps to permanent.
+- MIME size (read 2026-12-02): the sending-quotas page says a 5 MB attachment grows to about 6.85 MB, about 137%, after MIME encoding. This agrees with the 2.6 percent note on the size estimate.
+- `Retry-After`: no SES page read on 2026-12-02 names it. The library reads it as whole seconds when it comes.
+- The re-reading of 2026-12-02 found the quotas unchanged (40 MB after base64, 50 recipients, sandbox 200 messages per 24 hours and 1 per second) and the SendEmail and CommonErrors error lists equal to the library's sets apart from the signature names above.
