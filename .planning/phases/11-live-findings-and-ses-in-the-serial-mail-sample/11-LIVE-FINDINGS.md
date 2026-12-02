@@ -1,6 +1,6 @@
 # Phase 11: SES live findings
 
-Source: the owner's LiveSesTest run on 2026-12-01 with `./mvnw -B -ntp -Plive test -pl morimail -Dtest=LiveSesTest` (7 tests, 0 failures), recorded in `.planning/phases/10-ses-transport/10-UAT.md`, tests 1 to 4.
+Source: the owner's LiveSesTest run on 2026-12-01 with `./mvnw -B -ntp -Plive test -pl morimail -Dtest=LiveSesTest` (7 tests, 0 failures), recorded in `.planning/phases/10-ses-transport/10-UAT.md`, tests 1 to 4. One more row (`UnrecognizedClientException`) comes from the Phase 11 UAT on 2026-12-01 (`11-UAT.md` test 4): the serial-mail sample sent a real SES request signed with the AWS documentation example key `AKIAIOSFODNN7EXAMPLE`; no mail could be delivered.
 
 Purpose: Phase 12 fills the live-status column of the SES error table in docs/spec.md and docs/architecture.md from this file. It also rewrites the docs/architecture.md section "SES transport: defaults to check in the live test", which this file supersedes.
 
@@ -10,7 +10,7 @@ The live answers matched the code, so the error mapping and the limits stay as t
 
 ## Status values
 
-**live-confirmed** means SES answered this way in the owner's run. **WireMock-only** means only the offline tests prove it (a WireMock stub, or validate before any request) and it was not seen live.
+**live-confirmed** means real SES answered this way, in the owner's run or in the Phase 11 UAT run with the example key. **WireMock-only** means only the offline tests prove it (a WireMock stub, or validate before any request) and it was not seen live.
 
 ## Error table
 
@@ -25,7 +25,7 @@ Rows follow the order of `SesErrorMappingTest.errorTypeRows`. The stub status is
 | `RequestAbortedException` | 400 | transient | WireMock-only | errorTypeRows |
 | `InternalFailure` | 500 | transient | WireMock-only | errorTypeRows |
 | `ServiceUnavailable` | 503 | transient | WireMock-only | errorTypeRows |
-| `UnrecognizedClientException` | 403 | auth-required | WireMock-only | errorTypeRows |
+| `UnrecognizedClientException` | 403 | auth-required | live-confirmed | 11-UAT test 4 unknown key id (AWS example key): HTTP 403, code UnrecognizedClientException, request-id 57513ba1-d554-446f-8191-855b4b0aa7cb, sample CLI exit 3 (run stopped); WireMock: errorTypeRows |
 | `InvalidSignatureException` | 403 | auth-required | live-confirmed | 10-UAT test 1 bad-signature: HTTP 403, code InvalidSignatureException, request-id (present); test 3 A1 confirmed; WireMock: errorTypeRows |
 | `SignatureDoesNotMatch` | 403 | auth-required | WireMock-only | errorTypeRows; not observed live (10-UAT test 3); no live probe by owner choice (D-02) |
 | `IncompleteSignature` | 403 | auth-required | WireMock-only | errorTypeRows |
@@ -54,7 +54,7 @@ Rows follow the order of `SesErrorMappingTest.errorTypeRows`. The stub status is
 | Header or value | Status | Evidence |
 |---|---|---|
 | `x-amzn-RequestId` | live-confirmed | 10-UAT test 3 A2: the request id was present in both live error lines and is read only from this header |
-| error type names seen live | live-confirmed | InvalidSignatureException and MessageRejected appear in the two live error lines (10-UAT test 1 bad-signature and unverified-from; test 3 A1) |
+| error type names seen live | live-confirmed | InvalidSignatureException and MessageRejected appear in the two live error lines (10-UAT test 1 bad-signature and unverified-from; test 3 A1); UnrecognizedClientException in 11-UAT test 4 |
 | `x-amzn-ErrorType` as the source of the type | WireMock-only | source not reported live: 10-UAT.md records only the type names, not whether SES sent them in this header or in the body; typeIsReadFromHeaderThenTypeFieldThenCode covers all three sources |
 | `Retry-After` | WireMock-only | no throttling happened live and the header was never reported; retryAfterIsReadAsSeconds |
 
