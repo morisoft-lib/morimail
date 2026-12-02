@@ -3,14 +3,18 @@ phase: 10
 review: 10-REVIEW.md
 titles: json
 findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "baseUrl path whitelist still lets `.`/`..` segments and `//` through, so the signed path can differ from the path SES evaluates"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "The new ImportRulesTest Javadoc names only the string-literal hazard; the pattern also misfires on line comments that contain `/*`"
   - id: WR-03
     severity: warning
     disposition: fixed
     title: "The path rule refuses `%` only; other characters the server would encode on the second pass are still accepted"
-  - id: IN-01
-    severity: info
-    disposition: fixed
-    title: "`unverifiedSenderProbe` counts any failure as a pass"
   - id: IN-02
     severity: info
     disposition: fixed
@@ -19,28 +23,24 @@ findings:
     severity: info
     disposition: fixed
     title: "The new port tests cover only the refused side; the accepted edge (65535) and an empty port are unpinned"
-  - id: WR-01
-    severity: warning
-    disposition: fixed
-    title: "`baseUrl` with an out-of-range port builds an account, then `send` throws a raw `IllegalArgumentException`"
   - id: WR-02
     severity: warning
     disposition: fixed
     title: "A percent-encoded `baseUrl` path prefix is rewritten on port 443 and signed single-encoded"
-open: 0
+open: 2
 total: 6
-recorded: 2026-12-02T06:34:40.581Z
+recorded: 2026-12-02T07:13:00.001Z
 ---
 
 # Phase 10: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-03 | warning | fixed | 10-REVIEW-FIX.md |
-| IN-01 | info | fixed | 10-REVIEW-FIX.md |
-| IN-02 | info | fixed | 10-REVIEW-FIX.md |
-| IN-03 | info | fixed | 10-REVIEW-FIX.md |
-| WR-01 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
+| WR-01 | warning | open | - |
+| IN-01 | info | open | - |
+| WR-03 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
+| IN-02 | info | fixed | 10-REVIEW-FIX.md (not in the current review) |
+| IN-03 | info | fixed | 10-REVIEW-FIX.md (not in the current review) |
 | WR-02 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
