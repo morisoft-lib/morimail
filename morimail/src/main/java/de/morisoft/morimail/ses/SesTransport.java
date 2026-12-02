@@ -80,9 +80,12 @@ final class SesTransport implements MailTransport {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     // The error table of SES-07 and D-06. The names come from the SES v2 SendEmail and CommonErrors pages
-    // (read 2026-11-30). InvalidSignatureException is not on those pages but was seen in the owner's live run
-    // of 2026-12-01 (HTTP 403 for a wrong secret). SignatureDoesNotMatch and IncompleteSignatureException are
-    // not on those pages and were not seen live; IncompleteSignature is on the pages and was not seen live.
+    // (read 2026-11-30), except for three signature names. Where the four signature names come from:
+    //   InvalidSignatureException    - not on the pages; seen in the owner's live run of 2026-12-01
+    //                                  (HTTP 403 for a wrong secret).
+    //   IncompleteSignature          - on the pages; not seen live.
+    //   SignatureDoesNotMatch,
+    //   IncompleteSignatureException - not on the pages and not seen live; kept as a precaution.
     private static final Set<String> TRANSIENT_TYPES = Set.of("ThrottlingException", "TooManyRequestsException",
         "LimitExceededException", "RequestTimeoutException", "RequestAbortedException", "InternalFailure",
         "ServiceUnavailable");
