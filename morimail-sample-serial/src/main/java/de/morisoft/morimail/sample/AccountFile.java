@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
  * The values of an {@code account.properties} file. A blank value counts as absent (null). A value
  * may hold {@code ${NAME}} references, each replaced by the environment variable NAME.
  *
- * <p>The key {@code transport} picks the transport, and keys of the other transport are ignored.
+ * <p>The key {@code transport} picks the transport. Keys of the other transport are not used, but
+ * their {@code ${NAME}} references are still expanded, so an unset variable there is still a problem.
  *
  * <p>Immutable and safe to share between threads.
  *
