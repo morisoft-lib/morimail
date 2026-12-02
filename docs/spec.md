@@ -1,7 +1,7 @@
-# Spec: morimail - Java mail library MVP with a serial-mail sample (Microsoft Graph, Entra app-only)
+# Spec: morimail - Java mail library with a serial-mail sample (Microsoft Graph with Entra app-only auth, and Amazon SES)
 
-Status: draft for implementation with Claude Code, lean revision
-Date: 2026-11-21
+Status: draft for implementation with Claude Code, lean revision. Amazon SES was added as the second built-in transport in 0.3.0 (section 10.5).
+Date: 2026-11-21, SES added 2026-12-02
 Project name: morimail. Repository: https://github.com/morisoft-lib/morimail
 Maven coordinates: `de.morisoft:morimail`. Base package: `de.morisoft.morimail`
 Maintainer: Stephan Wald <stephan@morisoft.de>
@@ -11,7 +11,7 @@ License: MIT. The project is open source from the first commit, developed in a p
 
 Build two things in one repository, in parallel:
 
-1. A small Java library that sends templated mail through pluggable transports. The MVP ships one transport: Microsoft Graph, authenticated as an Entra app (client credentials with certificate or client secret, no user sign-in).
+1. A small Java library that sends templated mail through pluggable transports. The MVP ships one transport: Microsoft Graph, authenticated as an Entra app (client credentials with certificate or client secret, no user sign-in). Release 0.3.0 adds a second built-in transport, Amazon SES, authenticated with an AWS access key (section 10.5).
 2. A command-line sample that sends a serial mail: one template with placeholders, one CSV of recipients, shared attachments, one mail per recipient.
 
 The MVP is done when the sample sends a newsletter with attachments to a list of test recipients from a mailbox in the owner's tenant, and a second run of the same campaign sends nothing twice.
@@ -25,21 +25,22 @@ The library sends one mail at a time. Everything around that (recipient lists, c
 - Mail model: account ID, from, to, cc, bcc, reply-to, subject, HTML body, optional text body, attachments.
 - Template rendering with `$$name$$` placeholders from a data record, applied to subject, HTML and text.
 - Accounts, built in code: an account is an ID, a transport and its auth. A mail refers to an account by ID.
-- Transport SPI and registry. Graph is the first built-in transport.
+- Transport SPI and registry. Graph is the first built-in transport; Amazon SES is the second (from 0.3.0, section 10.5).
 - Entra client-credentials token client written on the JDK, with certificate and client secret.
+- Amazon SES transport, signed with AWS Signature Version 4 on JDK crypto; it takes no token client (section 10.5).
 - Three error categories: transient, permanent, auth-required.
 - Sample CLI with dry-run, rate limit, send journal and resume.
-- Admin setup guide for the Entra and Exchange Online side.
+- Admin setup guides for the Entra and Exchange Online side and for Amazon SES.
 
 ### Out of scope for the MVP
 
 Planned for later milestones. The contracts must accept them without change:
 
-- SMTP, SES, Gmail transports.
+- SMTP and Gmail transports. SES is built in from 0.3.0 (section 10.5).
 - Delegated (user) OAuth flows, token store, interactive consent.
 - Inline images (CID). Scheduled as milestone 6, the first after the MVP (section 10). The `Attachment` record is prepared for them.
 - Attachments of 3 MB or more (section 6.3).
-- Sending HTML and text as two alternative parts (section 6.1).
+- Sending HTML and text as two alternative parts on Graph (section 6.1). The SES transport sends both (section 10.5).
 
 Left to the consumer, or added only when a real need appears:
 
@@ -60,10 +61,10 @@ The Graph transport is the first plug-in, not a special case.
   - External: `ServiceLoader` finds transports in other jars. These are a consumer's own transports, and later any supported transport with heavy dependencies.
   - Both paths yield the same `TransportProvider` objects. An external transport that uses the ID of a built-in one is an error when the registry loads; it does not override the built-in.
 - **Dependency allowlist for the library jar: Jackson.** Nothing else at runtime. Logging uses the JDK's `System.Logger`. Angus Mail will join the list when the SMTP transport is built.
-- **No vendor SDK where a REST call does the job.** Built-in transports and auth clients use the JDK HTTP client and Jackson. This applies to Graph and to the Entra token request in the MVP. Expected later: Gmail API as a REST call, SES through its SMTP endpoint or a hand-signed HTTP call. Check these when they are built; they were not verified for this spec.
-- **A transport with heavy dependencies is an external jar.** If a transport cannot do without a vendor SDK, it becomes its own Maven module and artifact in this repository (for example `morimail-ses`), depends on `morimail`, and registers through `ServiceLoader`. No optional Maven dependencies, no loading by class name. None is built in the MVP.
+- **No vendor SDK where a REST call does the job.** Built-in transports and auth clients use the JDK HTTP client and Jackson. This applies to Graph and to the Entra token request in the MVP. SES is built in from 0.3.0 as a hand-signed SES v2 REST call with AWS Signature Version 4, without an AWS SDK (section 10.5). Expected later: Gmail API as a REST call. Check it when it is built.
+- **A transport with heavy dependencies is an external jar.** If a transport cannot do without a vendor SDK, it becomes its own Maven module and artifact in this repository depends on `morimail`, and registers through `ServiceLoader`. No optional Maven dependencies, no loading by class name. None exists yet.
 - **No Graph assumptions in the core.** The model, `MailTransport` and the error types contain nothing that only Graph has or needs. A transport that builds MIME and one that builds JSON must both be able to implement the interface from the same message.
-- **Auth is optional per transport.** `TransportProvider.create` accepts a null `TokenProvider` (SES and password SMTP will not use one).
+- **Auth is optional per transport.** `TransportProvider.create` accepts a null `TokenProvider` (the SES transport takes none, and password SMTP will not use one).
 - **Transport options are opaque to the core.** Each transport validates its own options map.
 - **Limits come from the transport.** Rules such as Graph's 3 MB attachment limit are checked in the transport's `validate` method, not held as constants in the core.
 - **Unknown transport ID fails when the account is built,** with a message that lists the available IDs.
@@ -74,9 +75,10 @@ The Graph transport is the first plug-in, not a special case.
 |---|---|---|
 | Language | Java 17 | Records are used for the model |
 | Build | Maven: parent, one library module, one sample module; from 0.2.0 also the helper module `morimail-html` (section 10.4) | Maven wrapper checked in |
-| HTTP | `java.net.http.HttpClient` | Graph and token endpoint |
+| HTTP | `java.net.http.HttpClient` | Graph, token endpoint and SES SendEmail |
 | JSON | Jackson databind | Only runtime dependency of the library |
 | Token and JWT | JDK only: `KeyStore`, `MessageDigest`, `Signature`, `Base64` | No MSAL4J, no JWT library |
+| SES signing | JDK only: Mac (HMAC-SHA256), MessageDigest (SHA-256) | AWS Signature Version 4, no AWS SDK |
 | Logging | `System.Logger` | No logging dependency |
 | CLI | picocli | Sample module only |
 | Sample config | Java `.properties` file | Sample module only |
@@ -92,12 +94,14 @@ morimail/                      the library: one jar
   de.morisoft.morimail         core: model, builder, renderer, Mailer, registry, errors
   de.morisoft.morimail.graph   Graph transport
   de.morisoft.morimail.entra   Entra client-credentials token client
+  de.morisoft.morimail.ses     SES transport and its SigV4 signer
 morimail-html/                 helper jar (from 0.2.0, section 10.4): depends on morimail
   de.morisoft.morimail.html    turns image URLs in a template into inline images
 morimail-sample-serial/        CLI sample
 docs/
   spec.md                      this document
   entra-setup.md               admin guide, see section 9
+  ses-setup.md                 Amazon SES setup guide, see section 10.5
   architecture.md              one page: the contracts and the reasons for them
 CLAUDE.md                      working rules from section 11
 LICENSE                        MIT
@@ -109,7 +113,7 @@ SECURITY.md                    how to report a vulnerability
 Import rules inside the library jar:
 
 - The core package imports only the JDK. Its single reference to another package is the built-in list.
-- `graph` and `entra` do not import each other. The transport gets a `TokenProvider` and does not know how the token was obtained. A later SMTP transport can then reuse Entra tokens, and a later delegated flow can reuse the Graph transport.
+- `graph`, `entra` and `ses` do not import each other. The transport gets a `TokenProvider` and does not know how the token was obtained. A later SMTP transport can then reuse Entra tokens, and a later delegated flow can reuse the Graph transport.
 
 ## 5. Core (package `de.morisoft.morimail`)
 
@@ -358,6 +362,8 @@ A step-by-step guide the repository owner can follow with full admin rights:
 8. How to fill `account.properties` and the environment variables.
 9. Verification: the sample in dry-run mode, then with `--limit 1` to the owner's own address.
 
+The Amazon SES setup is a separate guide, `docs/ses-setup.md` (section 10.5).
+
 Copy cmdlet syntax from the Microsoft page at writing time, not from this spec.
 
 ## 10. Testing and milestones
@@ -567,7 +573,7 @@ Each has a default so work is not blocked. Raise them at the milestone-4 report.
 | Copyright holder in `LICENSE` | Stephan Wald. Assumed from the maintainer identity; confirm before the first commit. |
 | Contact in `SECURITY.md` | stephan@morisoft.de. Assumed; confirm, or name a dedicated address. |
 | `Co-Authored-By` trailer that Claude Code adds to commit messages | Leave Claude Code's default. The owner decides whether a public history should carry it and can switch it off in the Claude Code settings. |
-| HTML plus text both supplied on Graph | Send HTML only in the MVP; MIME format later |
+| HTML plus text both supplied on Graph | Send HTML only in the MVP; MIME format later; the SES transport sends both as alternatives (section 10.5) |
 | Attachment limit | Under 3 MB per file and in total; upload session later |
 | HTML parser for `morimail-html` (10.4) | Decided in 0.2.0: none, a JDK regular expression over `<img src>`. A parser such as jsoup needs the owner's explicit approval. See docs/architecture.md |
 | Failed download in `morimail-html` (10.4) | Decided in 0.2.0: transient for a network error, a timeout, HTTP 5xx and 429, invalid for every other failure. An image of 3 MiB or more is refused; a download has a 10 s connect timeout and one 30 s budget, and a redirect from https to http is not followed. See docs/architecture.md |
@@ -590,7 +596,7 @@ Decided: MIT license, public repository from the first commit, releases on Maven
 - GroupId `de.morisoft`. Maven Central only accepts a groupId whose namespace the publisher has verified in the Central Portal, by DNS for a domain or through a code-hosting account (Postman n.d.). The owner must control `morisoft.de` and verify it before the first release.
 - Repository and SCM URL: `https://github.com/morisoft-lib/morimail`.
 - Published artifacts: the parent POM (`de.morisoft:morimail-parent`) and the library (`de.morisoft:morimail`). From 0.2.0 also the helper `de.morisoft:morimail-html` (section 10.4), released with the same version. These coordinates are final; Maven Central does not allow changing them after the first release.
-- Later external transports follow the pattern `morimail-<transport>`, for example `morimail-ses`.
+- Later external transports follow the pattern `morimail-<transport>`. SES is built into `morimail` (section 10.5).
 - The sample module and the test-jar are not published (`maven.deploy.skip` for the sample).
 - Versions: `0.1.0-SNAPSHOT` during the MVP, first release `0.1.0`. Semantic versioning; before 1.0 the API may change between minor versions.
 - A release on Central is permanent and cannot be replaced (Apache Maven Project n.d.).
