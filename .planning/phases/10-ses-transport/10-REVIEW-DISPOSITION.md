@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "baseUrl path whitelist still lets `.`/`..` segments and `//` through, so the signed path can differ from the path SES evaluates"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The new ImportRulesTest Javadoc names only the string-literal hazard; the pattern also misfires on line comments that contain `/*`"
   - id: WR-03
     severity: warning
@@ -27,17 +27,17 @@ findings:
     severity: warning
     disposition: fixed
     title: "A percent-encoded `baseUrl` path prefix is rewritten on port 443 and signed single-encoded"
-open: 2
+open: 0
 total: 6
-recorded: 2026-12-02T07:13:00.001Z
+recorded: 2026-12-02T07:13:08.339Z
 ---
 
 # Phase 10: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| IN-01 | info | open | - |
+| WR-01 | warning | fixed | 10-REVIEW-FIX.md |
+| IN-01 | info | fixed | 10-REVIEW-FIX.md |
 | WR-03 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
 | IN-02 | info | fixed | 10-REVIEW-FIX.md (not in the current review) |
 | IN-03 | info | fixed | 10-REVIEW-FIX.md (not in the current review) |
