@@ -1,51 +1,47 @@
 ---
 phase: 10-ses-transport
-fixed_at: 2026-11-30T00:00:00Z
+fixed_at: 2026-12-02T00:00:00Z
 review_path: .planning/phases/10-ses-transport/10-REVIEW.md
 iteration: 1
-findings_in_scope: 3
-fixed: 3
+findings_in_scope: 2
+fixed: 2
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 10: Code Review Fix Report
 
-**Fixed at:** 2026-11-30
+**Fixed at:** 2026-12-02
 **Source review:** .planning/phases/10-ses-transport/10-REVIEW.md
 **Iteration:** 1
 
 **Summary:**
-- Findings in scope: 3 (WR-01, WR-02, IN-01, as selected by the caller)
-- Fixed: 3
+- Findings in scope: 2
+- Fixed: 2
 - Skipped: 0
 
-Out of scope by instruction and untouched: IN-02 (deferred) and IN-03 (kept, required by SES-07 and D-07).
+IN-01 and IN-02 are out of scope for this round and remain open in REVIEW.md.
 
-Verification ran in the main checkout (no isolated worktree; the caller named the main checkout and nothing else was running): `./mvnw -B -ntp -o verify` is green, BUILD SUCCESS, 529 tests in `morimail`, 71 in `morimail-html`, 179 in `morimail-sample-serial`, no failures or skips. The live test was not run and no request went to AWS.
+Verification: `./mvnw -B -ntp -o -q -pl morimail verify` was green before each commit. It ran in the isolated review-fix worktree (a checkout of the same commit with the same offline Maven repository), not in the main checkout.
 
 ## Fixed Issues
 
-### WR-01: `baseUrl` with a query, fragment or encoded path yields a wrong endpoint
+### WR-01: `baseUrl` with an out-of-range port builds an account, then `send` throws a raw `IllegalArgumentException`
 
-**Files modified:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java`, `morimail/src/test/java/de/morisoft/morimail/ses/SesAccountTest.java`, `docs/architecture.md`
-**Commit:** d2264f2 (code, test, architecture sentence), fc4431b (Javadoc line for the option)
-**Applied fix:** `secureOrLoopback` now also refuses a URL with a query, a fragment or user info, so the account build fails with the existing key-only `baseUrl` message. New `SesAccountTest` rows for `https://example.org?x=1`, `https://example.org#a` and `https://user:pw@example.org` were seen failing before the fix. The architecture note next to A8 states the accepted form. Status: fixed. The percent-encoded path prefix part of the finding was not changed: the default endpoint has no prefix, and the finding only asked for the three rejections.
+**Files modified:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java`, `morimail/src/test/java/de/morisoft/morimail/ses/SesAccountTest.java`, `docs/spec.md`, `docs/architecture.md`
+**Commit:** 945aee2
+**Applied fix:** `secureOrLoopback` now refuses a port of 0 or above 65535, with the same `IllegalArgumentException` and message as the other `baseUrl` rules. The Javadoc of the `baseUrl` option and the two places that list the rules (spec section for `baseUrl`, architecture A8) each got a short phrase. New test `baseUrlPortMustBeInRange` covers `https://example.org:99999` and `https://example.org:0`.
 
-### IN-01: `secretAccessKey` is not checked for whitespace or control characters
+### WR-02: A percent-encoded `baseUrl` path prefix is rewritten on port 443 and signed single-encoded
 
-**Files modified:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java`, `morimail/src/test/java/de/morisoft/morimail/ses/SesAccountTest.java`
-**Commit:** 3dd26c4
-**Applied fix:** `secretAccessKey` now uses the same `printable` rule as `accessKeyId`. The message is `option secretAccessKey must be a non-blank printable ASCII text` and holds no value. The test was renamed to `secretAccessKeyMustBePrintableAscii` and gained rows for a trailing newline, a trailing space, a tab and a non-ASCII letter; the new rows failed before the fix. The Javadoc option list is updated. `LiveSesTest.env` was not changed, because the finding's fix names the provider.
+**Files modified:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java`, `morimail/src/test/java/de/morisoft/morimail/ses/SesAccountTest.java`, `docs/spec.md`, `docs/architecture.md`
+**Commit:** 0a69bf7
+**Applied fix:** Took the review's simplest option: `secureOrLoopback` refuses a `%` in the raw path, same exception and message. Javadoc, spec and architecture rule lists got a short phrase. New test `baseUrlPathMustHaveNoPercentSign` covers `https://example.org/a%20b` and `https://example.org:443/a%2Fb`. `SesTransport` and `SigV4` are unchanged.
 
-### WR-02: `LiveSesTest` sends mails back to back
-
-**Files modified:** `morimail/src/test/java/de/morisoft/morimail/LiveSesTest.java`
-**Commit:** c5305f1
-**Applied fix:** A `@BeforeEach` sleeps 1.1 s before every case, so no two sends fall in the same second. A skipped class (no variables set) never sleeps. The class Javadoc states the pacing. Compiled only; the live test was not run.
+Status note: both fixes are input-validation conditions, so the logic was checked only by the new test rows and the green build; a quick human look at the conditions is cheap.
 
 ---
 
-_Fixed: 2026-11-30_
+_Fixed: 2026-12-02_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
