@@ -3,6 +3,22 @@ phase: 10
 review: 10-REVIEW.md
 titles: json
 findings:
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "The path rule refuses `%` only; other characters the server would encode on the second pass are still accepted"
+  - id: IN-01
+    severity: info
+    disposition: fixed
+    title: "`unverifiedSenderProbe` counts any failure as a pass"
+  - id: IN-02
+    severity: info
+    disposition: fixed
+    title: "`ImportRulesTest` comment stripping also removes code after `//` inside string literals"
+  - id: IN-03
+    severity: info
+    disposition: fixed
+    title: "The new port tests cover only the refused side; the accepted edge (65535) and an empty port are unpinned"
   - id: WR-01
     severity: warning
     disposition: fixed
@@ -11,27 +27,21 @@ findings:
     severity: warning
     disposition: fixed
     title: "A percent-encoded `baseUrl` path prefix is rewritten on port 443 and signed single-encoded"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "`unverifiedSenderProbe` counts any failure as a pass"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "`ImportRulesTest` comment stripping also removes code after `//` inside string literals"
-open: 2
-total: 4
-recorded: 2026-12-02T06:24:00.885Z
+open: 0
+total: 6
+recorded: 2026-12-02T06:34:40.581Z
 ---
 
 # Phase 10: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | fixed | 10-REVIEW-FIX.md |
-| WR-02 | warning | fixed | 10-REVIEW-FIX.md |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
+| WR-03 | warning | fixed | 10-REVIEW-FIX.md |
+| IN-01 | info | fixed | 10-REVIEW-FIX.md |
+| IN-02 | info | fixed | 10-REVIEW-FIX.md |
+| IN-03 | info | fixed | 10-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
+| WR-02 | warning | fixed | 10-REVIEW-FIX.md (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
