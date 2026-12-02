@@ -23,11 +23,12 @@ import picocli.CommandLine.Option;
         description = "Sends one templated mail per CSV row through morimail.")
 public final class SerialMail {
 
-    @Option(names = {"-h", "--help"}, usageHelp = true, description = "Print this usage and exit.")
-    boolean help;
-
     static final URI AUTHORITY = URI.create("https://login.microsoftonline.com");
     static final String GRAPH_BASE_URL = "https://graph.microsoft.com/v1.0";
+
+    // picocli sets this for -h/--help and prints the usage itself; the field is never read.
+    @Option(names = {"-h", "--help"}, usageHelp = true, description = "Print this usage and exit.")
+    boolean help;
 
     private SerialMail() {
     }

@@ -57,6 +57,7 @@ final class SendCommand implements Callable<Integer> {
     @Spec
     CommandSpec spec;
 
+    // picocli sets this for -h/--help and prints the usage itself; the field is never read.
     @Option(names = {"-h", "--help"}, usageHelp = true, description = "Print this usage and exit.")
     boolean help;
 

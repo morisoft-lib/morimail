@@ -148,9 +148,9 @@ A campaign works without this step.
 
 The daily quota counts recipients, in a rolling 24-hour window, per Region. The Account dashboard shows "Sending Limits" and "Daily email usage".
 
-An exhausted daily quota or sending rate comes back as `ThrottlingException`, with the text "Daily message quota exceeded" or "Maximum sending rate exceeded". morimail reports it as transient, and SES drops that mail. The sample waits 30 seconds and tries again, three times, then records the row as failed and goes on with the next row. With the quota exhausted, every remaining row ends failed after about 90 seconds each, and the run ends with exit 1. Run the same command again once the quota has room: the journal skips accepted rows and sends the failed ones.
+An exhausted daily quota or sending rate comes back as `ThrottlingException`, with the text "Daily message quota exceeded" or "Maximum sending rate exceeded". morimail reports it as transient. SES does not send that mail and does not try it again on its own: the AWS page on sending-quota errors says SES "drops the message and doesn't attempt to redeliver it" (https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html, read 2026-12-02). The sample waits 30 seconds and tries again, three times, then records the row as failed and goes on with the next row. With the quota exhausted, every remaining row ends failed after about 90 seconds each, and the run ends with exit 1. Run the same command again once the quota has room: the journal skips accepted rows and sends the failed ones.
 
-AWS advises waiting up to 10 minutes before a retry (https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html, read 2026-12-02). That is longer than the sample's 30 seconds, so for a campaign near the quota, split the recipient list or wait for the next window.
+The same page advises waiting up to 10 minutes before a retry. That is longer than the sample's 30 seconds, so for a campaign near the quota, split the recipient list or wait for the next window.
 
 At-least-once: a send that ends in a timeout or a dropped connection after SES received the request is reported as transient. The sample sends that mail again, and the recipient can get it twice. A normal return means SES accepted the mail, not that it was delivered.
 
@@ -192,7 +192,7 @@ Run one command at a time. Wait for each to finish before you start the next. Ru
 ./mvnw -B -ntp -DskipTests package -pl morimail-sample-serial -am
 ```
 
-**(b) Dry run.** This writes the rendered mails and lists the attachments. It needs no environment variable and does not touch the network or the journal. It ends with `dry run:` plus the number of mails and the output directory.
+**(b) Dry run.** This writes the rendered mails and lists the attachments. It needs no environment variable and does not touch the network or the journal. It does not check the SES rules either: whether `region` and `accessKeyId` are well-formed and whether each mail keeps the SES limits, such as the message size and the blocked attachment types, is checked only by a real run, before its first mail; a problem there stops the run with exit 2, and nothing is sent. It ends with `dry run:` plus the number of mails and the output directory.
 
 ```bash
 java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --account ~/morimail-campaigns/first-test/account-ses.properties --campaign ~/morimail-campaigns/first-test --dry-run --out ~/morimail-campaigns/first-test-out
