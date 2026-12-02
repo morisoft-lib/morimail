@@ -170,14 +170,14 @@ Plans:
   1. `docs/ses-setup.md` takes the owner from an empty AWS account to a campaign whose second run sends nothing. It covers, in order: the region, identity verification, the sandbox and production access, a minimal IAM policy, credentials for the sample, a default configuration set on the identity, and the at-least-once and daily-quota notes. The IAM actions and the resource format come from the current AWS page. Every example value is an AWS documented example (`AKIAIOSFODNN7EXAMPLE`, `123456789012`) or uses `example.com`.
   2. The spec and `docs/architecture.md` describe the SES transport: options, body, limits and error table. The error table has a live-status column filled from the Phase 11 findings. Both documents list each deviation from the AWS documentation found in Phases 10 and 11.
   3. The README describes the SES transport with a copyable account example that compiles as written, and its sample section shows `transport=ses`.
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 
 Plans:
 **Wave 1**
 - [x] 12-01-PLAN.md — Spec section 10.5 (options, call and body, limits and error tables with live status, setup-guide list, AWS differences) and SES named in the spec header and sections 1-4, 9, 12, 13.2; architecture.md SES section and AWS differences (DOCS-09)
 
 **Wave 2** *(blocked on 12-01: shared working tree, git index and build directory)*
-- [ ] 12-02-PLAN.md — `docs/ses-setup.md` from an empty AWS account to a rerun that sends nothing, plus the `.env.sample` access-key hint (DOCS-08)
+- [x] 12-02-PLAN.md — `docs/ses-setup.md` from an empty AWS account to a rerun that sends nothing, plus the `.env.sample` access-key hint (DOCS-08)
 
 **Wave 3** *(blocked on 12-02)*
 - [ ] 12-03-PLAN.md — README: Amazon SES section with a compiling account example, `transport=ses` sample run, both transports, 0.3.0, per-transport limits; phase-wide hygiene, link and scope gate (DOCS-09)
@@ -213,4 +213,4 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
 | 10. SES Transport | v0.3.0 | 4/4 | Complete    | 2026-12-01 |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete    | 2026-12-01 |
-| 12. SES Docs | v0.3.0 | 1/3 | In Progress | - |
+| 12. SES Docs | v0.3.0 | 2/3 | In Progress | - |
