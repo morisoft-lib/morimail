@@ -45,5 +45,13 @@ account.properties
 .env
 !morimail/src/test/resources/test-keystore-throwaway.p12
 
+# Google service-account and OAuth-client key files (JSON): named patterns only,
+# so other JSON files such as .planning/config.json stay tracked.
+*service-account*.json
+*service_account*.json
+client_secret*.json
+*-sa-key*.json
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+
 # GSD review tool raw logs (workstation paths, session ids): never commit
 .review-diagnostics/
