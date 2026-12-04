@@ -5,10 +5,10 @@ milestone_name: Amazon SES Support
 current_phase: 12
 status: completed
 stopped_at: Phase 12 complete — all phases complete
-last_updated: "2026-12-04T07:24:53.998Z"
+last_updated: "2026-12-04T07:46:28.328Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 12 complete
-state_head: e8b526f42f5c68a6111439837b8df756302b2d10
+state_head: 2b50b6fad70d275bb9d9e9c6dc45ee9b5528695c
 progress:
   total_phases: 3
   completed_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after Phase 12)
 Phase: 12
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-04 — Phase 12 complete
+Last activity: 2026-12-04 - Completed quick task 261204-abq: Replace internal planning IDs in Java comments and docs with plain wording
 
 Progress: [██████████] 100%
 
@@ -142,7 +142,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 12]: UAT 3/3 passed on 2026-12-04 (owner followed docs/ses-setup.md live from an empty AWS account). Re-review IN-01 (planning IDs such as SES-07, D-06, CLI-17 in Java comments) deferred: the pattern spans other phases' code too, so it is one repo-wide quick task; re-open before the 0.3.0 release. Still unconfirmed live for SES: 40,000,000-byte boundary, AccessDeniedException, throttling and Retry-After, temporary credentials, production access.
+- [Phase 12]: UAT 3/3 passed on 2026-12-04 (owner followed docs/ses-setup.md live from an empty AWS account). Re-review IN-01 (planning IDs in public comments) fixed repo-wide in quick task 261204-abq. Still unconfirmed live for SES: 40,000,000-byte boundary, AccessDeniedException, throttling and Retry-After, temporary credentials, production access.
 - [Phase 11]: Review findings triaged on 2026-12-02 in quick task 261202-awq (11-REVIEW-DISPOSITION.md): IN-01 to IN-03 fixed; WR-01 (a `${NAME}` in a key of the other transport still fails pre-flight) and WR-02 (a timeout after SES received the request is retried, so a mail can go out twice) accepted as documented. Security audit done (11-SECURITY.md: verified, 0 open threats).
 - [Phase 10]: Owner's `LiveSesTest` run on 2026-12-01 (the hard-stop report, now delivered; details in 10-UAT.md): plain, umlaut, PDF and inline sends accepted; wrong secret -> 403 `InvalidSignatureException` -> auth-required; unverified sender -> 400 `MessageRejected` -> permanent; request id arrives in `x-amzn-RequestId`; a 29,980,000-byte attachment was accepted in about 1 s. Still unconfirmed live: `SignatureDoesNotMatch`, throttling, the 40,000,000-byte boundary, `AccessDeniedException`. Applied in Phase 11 (recorded in 11-LIVE-FINDINGS.md; SES-07 aligned with decision A3); the unconfirmed rows feed Phase 12's live-status column.
 - [Phase 3]: Live test done: PS256 accepted, 403/404 rows confirmed, size limits are binary MiB. Still unverified live: `from` display name, shared mailbox as sender, out-of-scope RBAC, `MailboxNotEnabledForRESTAPI`, mailbox 401 (WireMock-covered only).
@@ -162,6 +162,7 @@ None yet.
 | 7 | Reword the signature-name comment in the SesTransport error table | 2026-12-02 | 3a266c4 | — |
 | 261202-awq | v0.3.0 audit cleanup: dry-run note, sourced throttling line, Phase 11 review triage | 2026-12-02 | 19d7080 | [261202-awq-v0-3-0-audit-cleanup](./quick/261202-awq-v0-3-0-audit-cleanup/) |
 | 9 | docs(ses): record what the 2026-12-04 live run of the SES setup guide confirmed | 2026-12-04 | 9ef96f8 | — |
+| 261204-abq | Replace internal planning IDs in Java comments and docs with plain wording | 2026-12-04 | 2b50b6f | [261204-abq-replace-internal-planning-ids-in-java-co](./quick/261204-abq-replace-internal-planning-ids-in-java-co/) |
 
 ### Roadmap Evolution
 
