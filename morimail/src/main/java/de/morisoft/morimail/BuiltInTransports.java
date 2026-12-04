@@ -1,5 +1,6 @@
 package de.morisoft.morimail;
 
+import de.morisoft.morimail.gmail.GmailTransportProvider;
 import de.morisoft.morimail.graph.GraphTransportProvider;
 import de.morisoft.morimail.ses.SesTransportProvider;
 import java.util.List;
@@ -17,12 +18,12 @@ final class BuiltInTransports {
     }
 
     /**
-     * Returns the built-in providers: the Microsoft Graph transport, id {@code graph}, and the Amazon SES
-     * transport, id {@code ses}.
+     * Returns the built-in providers: the Microsoft Graph transport, id {@code graph}, the Amazon SES
+     * transport, id {@code ses}, and the Gmail API transport, id {@code gmail}.
      *
      * @return an unmodifiable list of providers
      */
     static List<TransportProvider> providers() {
-        return List.of(new GraphTransportProvider(), new SesTransportProvider());
+        return List.of(new GraphTransportProvider(), new SesTransportProvider(), new GmailTransportProvider());
     }
 }

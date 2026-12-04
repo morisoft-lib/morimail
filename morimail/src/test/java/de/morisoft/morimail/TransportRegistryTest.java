@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.morisoft.morimail.gmail.GmailTransportProvider;
 import de.morisoft.morimail.graph.GraphTransportProvider;
 import de.morisoft.morimail.ses.SesTransportProvider;
 import de.morisoft.morimail.test.RecordingTransportProvider;
@@ -213,13 +214,13 @@ class TransportRegistryTest {
     @Test
     void builtInGraphResolvesWithoutAServiceLoaderEntry() {
         assertThat(TransportRegistry.load().find("graph")).isInstanceOf(GraphTransportProvider.class);
-        assertThat(BuiltInTransports.providers()).extracting(TransportProvider::id).containsExactly("graph", "ses");
+        assertThat(BuiltInTransports.providers()).extracting(TransportProvider::id).containsExactly("graph", "ses", "gmail");
         assertThatThrownBy(() -> BuiltInTransports.providers().add(new FirstProvider("x")))
                 .isInstanceOf(UnsupportedOperationException.class);
         List<String> serviceLoaderIds = ServiceLoader.load(TransportProvider.class).stream()
                 .map(provider -> provider.get().id())
                 .toList();
-        assertThat(serviceLoaderIds).contains("recording").doesNotContain("graph", "ses");
+        assertThat(serviceLoaderIds).contains("recording").doesNotContain("graph", "ses", "gmail");
     }
 
     @Test
@@ -237,6 +238,20 @@ class TransportRegistryTest {
     }
 
     @Test
+    void builtInGmailResolvesWithoutAServiceLoaderEntry() {
+        assertThat(TransportRegistry.load().find("gmail")).isInstanceOf(GmailTransportProvider.class);
+    }
+
+    @Test
+    void externalGmailIsRejectedAsDuplicateOfTheBuiltIn() {
+        assertThatThrownBy(() -> TransportRegistry.of(BuiltInTransports.providers(),
+                List.of(new FirstProvider("gmail"))))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(GmailTransportProvider.class.getName())
+                .hasMessageEndingWith("(built-in)");
+    }
+
+    @Test
     void externalGraphIsRejectedAsDuplicateOfTheBuiltIn() {
         assertThatThrownBy(() -> TransportRegistry.of(BuiltInTransports.providers(),
                 List.of(new FirstProvider("graph"))))
@@ -249,6 +264,6 @@ class TransportRegistryTest {
     void unknownIdListsTheBuiltInGraph() {
         assertThatThrownBy(() -> TransportRegistry.load().find("nope"))
                 .isExactlyInstanceOf(IllegalArgumentException.class)
-                .hasMessageEndingWith("Available: graph, recording, ses");
+                .hasMessageEndingWith("Available: gmail, graph, recording, ses");
     }
 }
