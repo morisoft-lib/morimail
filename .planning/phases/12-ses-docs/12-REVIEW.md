@@ -1,74 +1,54 @@
 ---
 phase: 12-ses-docs
-reviewed: 2026-12-02T00:00:00Z
+reviewed: 2026-12-04T00:00:00Z
 depth: standard
-files_reviewed: 3
+files_reviewed: 8
 files_reviewed_list:
   - docs/architecture.md
   - docs/ses-setup.md
   - docs/spec.md
+  - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SendCommand.java
+  - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SerialMail.java
+  - morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java
+  - morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java
+  - morimail/src/test/java/de/morisoft/morimail/ses/SesErrorMappingTest.java
 findings:
   critical: 0
   warning: 0
-  info: 2
-  total: 2
+  info: 1
+  total: 1
   necessity: 0
 status: issues_found
 ---
 
-# Phase 12: Code Review Report (incremental re-review)
+# Phase 12: Code Review Report
 
-**Reviewed:** 2026-12-02T00:00:00Z
-**Depth:** standard
-**Files Reviewed:** 3
+**Reviewed:** 2026-12-04
+**Depth:** standard (incremental, `git diff 4bada67 HEAD` on the eight files, with the surrounding code read)
+**Files Reviewed:** 8
 **Status:** issues_found
 
 ## Summary
 
-This re-review covers `git diff 08048a2 HEAD -- docs/` and checks the three docs against the code: `SesTransport.java`, `SesTransportProvider.java`, `AccountFile.java`, `SerialMail.java` and `SendCommand.java`. Necessity assessment was not applicable to documentation. The depth is standard and no external reviewer evidence or structural findings were supplied.
+The changes since 4bada67 are small: `SignatureDoesNotMatch` is dropped from the SES auth-required set (code, test, spec table, architecture page, setup guide), the `baseUrl` rule is reworded precisely, the dry-run limits and the throttling source are documented, and the unused `help` fields get a comment. I traced each claim against the code and found no bug and no doc/code mismatch.
 
-**Docs against code, all agree:**
+- **Dropping `SignatureDoesNotMatch`:** `SesTransport.failure()` (lines 406-433) falls through to the status rule for a type that is in no set. A 403 therefore gives `AuthRequiredException` with the message `HTTP 403, code SignatureDoesNotMatch, ...`, the same as before. The new assertion in `SesErrorMappingTest.unknownTypeFallsBackToStatus` pins exactly that, including the message. The docs now say the same thing (spec table row removed, spec note at line 536, architecture line 103, the "not confirmed live" bullet removed from `ses-setup.md`). A grep finds no stale mention outside `.planning/`.
+- **`baseUrl` wording:** "no `//`, no `.` or `..` segment, one trailing slash dropped, port 1 to 65535 checked when the account is built" matches `EMPTY_OR_DOT_SEGMENT` (`//|(^|/)\.{1,2}(/|$)`), `endpointOf()` (one trailing slash dropped) and `secureOrLoopback()` (`port == 0 || port > 65535`). `SesTransportProvider` Javadoc, spec and architecture page agree.
+- **Dry-run paragraph in `ses-setup.md`:** `SendCommand` builds the mailer and runs `mailer.validate` only under `accountOk && !dryRun` (lines 209 and 222). A problem there goes into `problems` and ends with exit 2 before any send (lines 247-253). The new paragraph is accurate.
+- **`help` field comments:** comment-only changes, and moving the field below the constants in `SerialMail` changes no behaviour.
 
-- **`baseUrl` rules.** The rules in spec 10.5 (Options) and in the architecture A8 bullet match `SesTransportProvider.secureOrLoopback`. That covers port 1 to 65535 when given (`port == 0 || port > 65535` is refused), the path limited to `[A-Za-z0-9._~/-]`, no `//` and no `.` or `..` segment, no percent sign (outside the set), no query, fragment or user info, and http for `localhost`, `127.0.0.1` and `[::1]` only. The `SesAccountTest` cases cover each rule. A8 also matches `SesTransport.endpointOf` (default port stripped, trailing slash dropped).
-- **SES account file.** Spec 8.1, spec 8.3 step 1, the architecture 8.1 rows and `ses-setup.md` step 8 match `AccountFile`. `transport` defaults to `graph` when blank or absent. For `ses`, `account.id`, `from`, `region`, `accessKeyId` and `secretAccessKeyEnv` are required, and `sessionTokenEnv` is optional. The "names an environment variable, it does not hold the ... itself" hint is in `SerialMail.unsetVariable`, which covers both SES keys, with "secret" for `secretAccessKeyEnv` and "session token" for `sessionTokenEnv`. A present but unset `sessionTokenEnv` is an `account:` pre-flight problem with exit 2.
-- **Behaviour claims in `ses-setup.md`.** These hold: the dry run builds no `Mailer` (`!dryRun`) and ends with `dry run: N mails written to ...`; 30 s default wait times 3 retries (`MAX_ATTEMPTS = 4`) gives 90 s per row; `--rate 60` gives 1 s spacing; `AccessDeniedException` is `SenderRejectedException` (exit 3); `MessageRejected` is permanent (exit 1). The example campaign has the header `email,firstName,city,topic` and five rows, and the `dev-account-ses.properties` and `.env.sample` variables exist.
-- **Error-type source order.** Spec 10.5 and the architecture "Error mapping" now match `SesTransport.errorType`. A blank or missing source (also a non-textual `__type`) falls through, and a non-blank invalid one gives no type without trying the next.
-- **Public-repo hygiene.** I found no real address, key, tenant ID or internal host name. Only the AWS documented example account and key ID, `example.com`, `example.org` and zero GUIDs appear.
-
-**Prior findings, verified in the current files:**
-
-| ID | Disposition | Verified |
-|----|-------------|----------|
-| WR-01 | fixed | Spec 8.1 documents `transport` and the SES keys. Spec 8.3 step 1 no longer says "token provider" unconditionally. Architecture 8.1 says "three" development files and covers the SES keys. |
-| WR-02 | accepted (README written for 0.3.0 ahead of the release) | `README.md` is outside this scope. The disposition stands. |
-| WR-03 | fixed | Spec 10.5 and the architecture "Error mapping" paragraph state the non-fall-through rule, as the code does. |
-| IN-01 | fixed | `ses-setup.md` step 8 guards with `test ! -e` and explains the nesting. |
-| IN-02 | fixed | The comma is back in spec section 4. |
-| IN-03 | fixed for the SES section | "Plans 10-01 to 10-03", "SES-07" and "D-02" are gone, but see IN-01 below. The same kind of ID survives in two other rows. |
-| IN-04 | fixed | The `AccountFile` Javadoc now says that keys of the other transport are not used but their `${NAME}` references are still expanded. This agrees with `ses-setup.md` step 8. |
-
-Two documentation defects remain, both Info.
+One thing I could not check here: the quotation from the AWS sending-quota page ("drops the message and doesn't attempt to redeliver it") and the "read 2026-12-02" claims cannot be checked offline. I took them as written.
 
 ## Info
 
-### IN-01: Unexplained internal IDs remain in docs/architecture.md after the IN-03 sweep
+### IN-01: Planning IDs left in public source comments
 
-**File:** `docs/architecture.md:38` and `docs/architecture.md:42`
-**Issue:** The project rule is that docs avoid unexplained internal IDs, and IN-03 of the previous review removed them from the SES section and from one row (the "D-02" in §10.3). Two more rows were left:
-
-- Line 42 (the §10.4 and §12 `morimail-html` row) ends with "Owner decision of 2026-11-23 (gap G-07-2)". `G-07-2` is a planning gap ID that a reader of the public repository cannot resolve.
-- Line 38 (the §10.1 row) says "One run answers the STOP report items". "STOP report" is a project checkpoint term (the checkpoint rule in the project instructions) that the page never explains.
-
-**Fix:** Replace the IDs with plain words, as the earlier fixes did. For line 42, change "(gap G-07-2)" to "(the owner's decision of 2026-11-23 on the helper's dependency scope)" or drop the parenthesis, since the date is already given. For line 38, change "answers the STOP report items" to "answers the open questions of the live test".
-
-### IN-02: The `baseUrl` rule list in A8 attaches one reason to rules with other reasons, and "no empty segments" is not literal
-
-**File:** `docs/architecture.md:56`; `docs/spec.md:441`
-**Issue:** After the Phase 10 fixes the A8 sentence is one long list ending "...because the send path is appended to the text and signed". That reason fits the query, fragment, user info and path rules. It does not fit the port rule. The code comment in `SesTransportProvider.secureOrLoopback` gives a different reason for it: the JDK `HttpClient` throws an unchecked exception on the first send for a port outside 1 to 65535. The rule "no empty segments" is also not literal. The code accepts one trailing slash (`https://example.org/a/`, an empty last segment) and drops it in `SesTransport.endpointOf`. It refuses only `//`. A reader who tries `https://host/prefix/` after reading "no empty segments" gets a different result than the text implies.
-**Fix:** In `docs/architecture.md` A8, split the sentence so each rule carries its own reason: the port range is refused at account build because the JDK client would otherwise fail on the first send, and the path, query, fragment and user-info rules exist because the signed path must equal the path on the wire. In both files, say "no `//` and no `.` or `..` segment; one trailing slash is dropped" in place of "no empty and no `.` or `..` segments".
+**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:82` (also `:401`; `morimail-sample-serial/.../SendCommand.java:315` has `CLI-17`)
+**Issue:** The comments cite `SES-07`, `D-06` and `CLI-17` without saying what they are. The previous review round replaced these terms in `docs/architecture.md` with plain wording, but the Java comments still carry them. A reader of the public repository cannot resolve them, because they point into `.planning/`. This is a quality issue only; no behaviour is affected.
+**Fix:** Say what the ID stands for, or drop it. For example, in `SesTransport.java:82`: "The error table of the SES transport (spec section on SES error mapping)." In line 401, "SES-07 names this exception..." becomes "the spec's SES error mapping names this exception...".
 
 ---
 
-_Reviewed: 2026-12-02T00:00:00Z_
+_Reviewed: 2026-12-04_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
