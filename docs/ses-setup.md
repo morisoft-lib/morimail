@@ -254,6 +254,7 @@ These are the items that no live run has confirmed. The owner's live test of 202
 
 - The 40,000,000-byte limit: an attachment of 29,980,000 bytes was accepted, but the boundary itself was not sent.
 - `AccessDeniedException` as the answer for a missing permission.
+- `SignatureDoesNotMatch`: a wrong secret answered `InvalidSignatureException`.
 - Throttling (`ThrottlingException`, `TooManyRequestsException`) and whether SES sends `Retry-After`.
 - Temporary credentials with a session token.
 - An account with production access.

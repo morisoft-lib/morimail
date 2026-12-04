@@ -80,19 +80,19 @@ final class SesTransport implements MailTransport {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     // The error table of spec 10.5. The names come from the SES v2 SendEmail and CommonErrors pages
-    // (read 2026-11-30), plus two signature names that are not on them:
+    // (read 2026-11-30), plus three signature names that are not on them:
     //   InvalidSignatureException    - seen in the owner's live run of 2026-12-01 (HTTP 403 for a wrong secret).
+    //   SignatureDoesNotMatch        - the IAM SigV4 troubleshooting page gives it HTTP 403; not seen live. It
+    //                                  stays by name so that it is auth-required whatever the status.
     //   IncompleteSignatureException - quoted on the IAM SigV4 troubleshooting page; the DynamoDB error page
     //                                  lists it under HTTP 400, where the status rule in failure() would give
     //                                  permanent, so it stays by name.
-    // SignatureDoesNotMatch needs no entry: the IAM page gives it HTTP 403, and the status rule makes a 403
-    // auth-required with the same message.
     private static final Set<String> TRANSIENT_TYPES = Set.of("ThrottlingException", "TooManyRequestsException",
         "LimitExceededException", "RequestTimeoutException", "RequestAbortedException", "InternalFailure",
         "ServiceUnavailable");
     private static final Set<String> AUTH_TYPES = Set.of("UnrecognizedClientException", "InvalidSignatureException",
-        "IncompleteSignature", "IncompleteSignatureException", "ExpiredTokenException", "NotAuthorized",
-        "OptInRequired", "SendingPausedException", "AccountSuspendedException");
+        "SignatureDoesNotMatch", "IncompleteSignature", "IncompleteSignatureException", "ExpiredTokenException",
+        "NotAuthorized", "OptInRequired", "SendingPausedException", "AccountSuspendedException");
     private static final Set<String> SENDER_TYPES = Set.of("AccessDeniedException",
         "MailFromDomainNotVerifiedException");
     private static final Set<String> PERMANENT_TYPES = Set.of("MessageRejected", "BadRequestException",

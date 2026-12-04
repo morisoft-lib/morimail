@@ -486,6 +486,7 @@ Checked against real responses in the owner's live test on 2026-12-01 (`LiveSesT
 | `ServiceUnavailable` | `TransientMailException` | WireMock only |
 | `UnrecognizedClientException` | `AuthRequiredException` | Confirmed: HTTP 403 for an access key id AWS does not know (the AWS example key id), 2026-12-01 |
 | `InvalidSignatureException` | `AuthRequiredException` | Confirmed: HTTP 403 for a wrong secret, 2026-12-01 |
+| `SignatureDoesNotMatch` | `AuthRequiredException` | WireMock only. Not seen live: a wrong secret answered `InvalidSignatureException` |
 | `IncompleteSignature` | `AuthRequiredException` | WireMock only |
 | `IncompleteSignatureException` | `AuthRequiredException` | WireMock only |
 | `ExpiredTokenException` | `AuthRequiredException` | WireMock only |
@@ -533,7 +534,7 @@ The evidence and the read dates are in `docs/architecture.md`, section "Differen
 - The list of unsupported attachment types is at `dg/attachments.html#mime-types`; the link on the Attachment page redirects to the start of the guide.
 - `ContentTransferEncoding` is always `BASE64`. The AWS default is `SEVEN_BIT`.
 - `ContentType` is always sent. It is optional on AWS.
-- `InvalidSignatureException` (seen live) and `IncompleteSignatureException` are not on the CommonErrors page. They are kept as auth-required. `SignatureDoesNotMatch` has no row: the IAM SigV4 troubleshooting page gives it HTTP 403, which is auth-required without a known type.
+- `InvalidSignatureException` (seen live), `SignatureDoesNotMatch` and `IncompleteSignatureException` are not on the CommonErrors page. They are kept as auth-required by name, whatever the HTTP status.
 - "40 MB" is read as 40,000,000 bytes and the length limits as Java chars, because AWS names no unit.
 - The error type is read from the header, from `__type` or from `code`, as the restJson1 protocol page describes.
 - The SendEmail page names `TooManyRequestsException` (429), while the quotas and errors page names `ThrottlingException` for an exhausted quota or rate. Both are transient.

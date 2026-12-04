@@ -114,6 +114,7 @@ class SesErrorMappingTest {
                 Arguments.of("ServiceUnavailable", 503, transientType),
                 Arguments.of("UnrecognizedClientException", 403, auth),
                 Arguments.of("InvalidSignatureException", 403, auth),
+                Arguments.of("SignatureDoesNotMatch", 400, auth),
                 Arguments.of("IncompleteSignature", 403, auth),
                 Arguments.of("IncompleteSignatureException", 403, auth),
                 Arguments.of("ExpiredTokenException", 403, auth),
@@ -171,7 +172,7 @@ class SesErrorMappingTest {
         Throwable permanent = sendFailure(wm);
         stubAnswer(typed(503, "SomethingNewException"));
         Throwable transientFailure = sendFailure(wm);
-        stubAnswer(typed(403, "SignatureDoesNotMatch"));
+        stubAnswer(typed(403, "SomethingNewException"));
         Throwable authRequired = sendFailure(wm);
 
         assertThat(permanent).isExactlyInstanceOf(PermanentMailException.class)
@@ -179,7 +180,7 @@ class SesErrorMappingTest {
         assertThat(transientFailure).isExactlyInstanceOf(TransientMailException.class)
                 .hasMessage(message(503, "SomethingNewException"));
         assertThat(authRequired).isExactlyInstanceOf(AuthRequiredException.class)
-                .hasMessage(message(403, "SignatureDoesNotMatch"));
+                .hasMessage(message(403, "SomethingNewException"));
     }
 
     @Test
