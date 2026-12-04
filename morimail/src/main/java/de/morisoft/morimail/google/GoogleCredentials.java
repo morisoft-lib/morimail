@@ -253,7 +253,8 @@ public final class GoogleCredentials implements TokenProvider {
      *
      * @param endpoint an absolute https URI with a host, or an http URI for {@code localhost},
      *        {@code 127.0.0.1} or {@code [::1]}, so a secret never travels in cleartext over a
-     *        network; one trailing slash is dropped
+     *        network; a port outside 1 to 65535, a query, a fragment and user info are refused; one
+     *        trailing slash is dropped
      * @return a new instance with the same credentials and the given endpoint
      * @throws NullPointerException if the endpoint is {@code null}
      * @throws IllegalArgumentException if the endpoint is not an absolute https URI (or an http URI
@@ -272,10 +273,17 @@ public final class GoogleCredentials implements TokenProvider {
                 subject, URI.create(text), clock, requestTimeout);
     }
 
-    /** True for https, and for http only when the host is this machine (a test server). */
+    /**
+     * True for https, and for http only when the host is this machine (a test server). A query, a
+     * fragment or user info is refused, because the library would ignore them while the secret
+     * travels. A port outside 1 to 65535 is refused here, because the HTTP client would throw an
+     * unchecked exception on the first send.
+     */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
-        if (host == null) {
+        int port = uri.getPort();
+        if (host == null || port == 0 || port > 65535 || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || uri.getRawUserInfo() != null) {
             return false;
         }
         if ("https".equalsIgnoreCase(uri.getScheme())) {

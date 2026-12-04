@@ -34,6 +34,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @WireMockTest
 class GoogleCredentialsTest {
@@ -172,6 +174,21 @@ class GoogleCredentialsTest {
         assertThat(credentials.tokenEndpoint(URI.create("http://[::1]:1/token"))).isNotNull();
         assertThat(credentials.tokenEndpoint(URI.create("https://example.com/token"))).isNotNull();
         assertThatThrownBy(() -> credentials.tokenEndpoint(null)).isExactlyInstanceOf(NullPointerException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://example.com:70000/token",
+            "https://example.com:0/token",
+            "https://u@example.com/token",
+            "https://example.com/token?a=b",
+            "https://example.com/token#f"})
+    void tokenEndpointRefusesAPortOutOfRangeAQueryAFragmentAndUserInfo(String endpoint) {
+        GoogleCredentials credentials = GoogleCredentials.withRefreshToken("client-id-0", "secret-0", "refresh-0");
+
+        assertThatThrownBy(() -> credentials.tokenEndpoint(URI.create(endpoint)))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("tokenEndpoint must be an absolute https URI (http only for localhost)");
     }
 
     @Test
