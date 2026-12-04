@@ -24,7 +24,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase. Researc
 - [x] **SES-06**: `validate` rejects, before any request: an estimated size above 40,000,000 bytes after base64, more than 50 recipients (To+Cc+Bcc), a file name over 255 characters, a content ID or content type over 78 characters, a non-ASCII local part, and a file extension SES blocks; messages name the file and the limit, never an address
 - [x] **SES-07**: Errors map by SES error type first (`x-amzn-ErrorType`, then `__type`, then `code`), status class as fallback: throttling, 5xx and network failures are transient (with `retryAfter` when SES sends `Retry-After`); bad or expired credentials, signature errors, sending paused and account suspended are auth-required; `AccessDeniedException` is sender-rejected; a 401 or 403 with no known error type is auth-required (owner decision A3 of 2026-12-01: such an answer means the credentials need attention); `MessageRejected` and any other 4xx are permanent
 - [x] **SES-08**: Failure messages carry only the HTTP status, the cleaned error type and the request id; no secret, signature, address, ARN or account id
-- [x] **SES-09**: The SES transport and provider are safe for concurrent use and say so in Javadoc; the core, `graph` and `entra` packages are unchanged apart from the built-in list line and the import-rule test; `mvn verify` stays green offline
+- [x] **SES-09**: The SES transport and provider are safe for concurrent use and say so in Javadoc; the core, `graph` and `entra` packages are unchanged apart from the built-in list line, the import-rule test and `TransportRegistryTest`, which checks the new built-in; `mvn verify` stays green offline
 
 ### Sample CLI (CLI)
 
