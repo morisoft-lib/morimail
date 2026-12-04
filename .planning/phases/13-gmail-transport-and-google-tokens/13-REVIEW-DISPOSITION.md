@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`GoogleCredentials.tokenEndpoint` validates less than the sibling `baseUrl` check; a bad port escapes as an unchecked exception at send time"
   - id: IN-01
     severity: info
@@ -23,7 +23,7 @@ findings:
     severity: info
     disposition: open
     title: "Necessity (phantom requirement): the 998-character subject limit guards a state the writer cannot produce"
-open: 5
+open: 4
 total: 5
 recorded: 2026-12-04T20:48:54.566Z
 ---
@@ -32,7 +32,7 @@ recorded: 2026-12-04T20:48:54.566Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
+| WR-01 | warning | fixed | fixed in 8c2f2c8 (see 13-REVIEW-FIX.md) |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
