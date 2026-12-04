@@ -3,18 +3,18 @@ phase: 12
 review: 12-REVIEW.md
 titles: json
 findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "\"Nothing changes for a caller\" for the dropped `SignatureDoesNotMatch` holds only for HTTP 401/403"
   - id: IN-01
     severity: info
-    disposition: fixed
-    title: "Planning IDs left in public source comments"
+    disposition: open
+    title: "Parent POM comment says WireMock is for \"library tests\", but three modules declare it"
   - id: IN-02
     severity: info
     disposition: fixed
     title: "Spec section 4 sentence lost a comma"
-  - id: WR-01
-    severity: warning
-    disposition: fixed
-    title: "Spec section 8 and architecture do not cover the SES account file"
   - id: WR-03
     severity: warning
     disposition: fixed
@@ -31,18 +31,18 @@ findings:
     severity: warning
     disposition: skipped
     title: "README coordinates point at 0.3.0, which does not exist yet"
-open: 0
+open: 2
 total: 7
-recorded: 2026-12-04T07:20:58.341Z
+recorded: 2026-12-04T10:02:37.918Z
 ---
 
 # Phase 12: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| IN-01 | info | fixed | 2026-12-04 review: planning IDs in Java comments. Fixed repo-wide in quick task 261204-abq: 1f588b6 (core and docs/architecture.md), 7e3cfdd (morimail-html and CI), 4f523fd (sample); spec references and the page-defined A1 to A8 labels of docs/architecture.md stay. (The id IN-01 earlier named a fixed docs finding, 6b2385c.) |
+| WR-01 | warning | open | - |
+| IN-01 | info | open | - |
 | IN-02 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
-| WR-01 | warning | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | WR-03 | warning | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | IN-03 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | IN-04 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
