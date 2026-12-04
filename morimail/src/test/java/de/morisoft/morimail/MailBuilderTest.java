@@ -200,7 +200,7 @@ class MailBuilderTest {
                 .message().doesNotContain("subject");
     }
 
-    // ---- address forms (D-01, D-02, D-03) ----
+    // ---- address forms ----
 
     @Test
     void addressFormsAppendInCallOrder() throws Exception {

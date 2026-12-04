@@ -17,10 +17,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * <p>Sources: the AWS Signature V4 test suite, cases get-vanilla, post-x-www-form-urlencoded and
  * post-sts-token/post-sts-header-before, read from the botocore copy under the Apache-2.0 licence;
  * and two SES-shaped vectors computed for this repository and reproduced with
- * {@code curl --aws-sigv4} (10-RESEARCH.md of phase 10). The suite key id, secret and session
+ * {@code curl --aws-sigv4}. The suite key id, secret and session
  * token are AWS's published test data; the SES-shaped vectors use AWS's documented example secret
- * and a made-up token that contains EXAMPLE. No other test may use these values (ROADMAP Phase
- * Gates, owner-granted exception).
+ * and a made-up token that contains EXAMPLE. The owner allowed these values in this class only
+ * (2026-11-30); no other test may use them.
  */
 class SigV4Test {
 

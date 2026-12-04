@@ -79,7 +79,7 @@ final class SesTransport implements MailTransport {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    // The error table of SES-07 and D-06. The names come from the SES v2 SendEmail and CommonErrors pages
+    // The error table of spec 10.5. The names come from the SES v2 SendEmail and CommonErrors pages
     // (read 2026-11-30), plus two signature names that are not on them:
     //   InvalidSignatureException    - seen in the owner's live run of 2026-12-01 (HTTP 403 for a wrong secret).
     //   IncompleteSignatureException - quoted on the IAM SigV4 troubleshooting page; the DynamoDB error page
@@ -397,8 +397,8 @@ final class SesTransport implements MailTransport {
      * (the restJson1 rules of Smithy), cut before the first colon, then after the first hash sign, and
      * kept only when it is an identifier of at most 64 letters and digits. A value that fails this counts
      * as no type; it does not fall through to the next source. Only when there is no known type does the
-     * status class decide: 429, 408 and 5xx are transient, 401 and 403 are auth-required (owner decision A3
-     * of 2026-12-01; SES-07 names this exception to the rule that any other 4xx is permanent), anything else
+     * status class decide: 429, 408 and 5xx are transient, 401 and 403 are auth-required (owner decision
+     * of 2026-12-01, an exception to the rule that any other 4xx is permanent; see spec 10.5), anything else
      * is permanent. The message holds the status, the cleaned type and the request id (letters, digits
      * and hyphens, at most 64) and nothing else: the free text of an SES answer names addresses and ARNs
      * and is never read.
