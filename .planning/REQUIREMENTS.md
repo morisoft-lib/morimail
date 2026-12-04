@@ -17,10 +17,10 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 
 ### MIME message (MIME)
 
-- [ ] **MIME-01**: The Gmail transport turns a `MailMessage` into an RFC 5322 message with CRLF line ends: From (with display name), To, Cc, Bcc, Reply-To, Subject, Date, MIME-Version
-- [ ] **MIME-02**: Text and HTML become `multipart/alternative`, inline images `multipart/related` with bracketed `Content-ID`, attachments `multipart/mixed`; each multipart level appears only when it has more than one child; every body part is base64 with lines of at most 76 characters
-- [ ] **MIME-03**: Non-ASCII subjects and display names become RFC 2047 encoded-words folded with `CRLF SP` so no line exceeds the limits; long recipient lists are folded; non-ASCII attachment names use RFC 2231 `filename*`
-- [ ] **MIME-04**: No mail-model value can inject a header or boundary (CR/LF and other unsafe values are encoded or refused in `build()`/`validate`), and the generated message parses without defects in an independent MIME parser (one recorded check)
+- [x] **MIME-01**: The Gmail transport turns a `MailMessage` into an RFC 5322 message with CRLF line ends: From (with display name), To, Cc, Bcc, Reply-To, Subject, Date, MIME-Version
+- [x] **MIME-02**: Text and HTML become `multipart/alternative`, inline images `multipart/related` with bracketed `Content-ID`, attachments `multipart/mixed`; each multipart level appears only when it has more than one child; every body part is base64 with lines of at most 76 characters
+- [x] **MIME-03**: Non-ASCII subjects and display names become RFC 2047 encoded-words folded with `CRLF SP` so no line exceeds the limits; long recipient lists are folded; non-ASCII attachment names use RFC 2231 `filename*`
+- [x] **MIME-04**: No mail-model value can inject a header or boundary (CR/LF and other unsafe values are encoded or refused in `build()`/`validate`), and the generated message parses without defects in an independent MIME parser (one recorded check)
 
 ### Gmail transport (GMAIL)
 
@@ -77,10 +77,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GAUTH-03 | Phase 13 | Pending |
 | GAUTH-04 | Phase 13 | Pending |
 | GAUTH-05 | Phase 13 | Pending |
-| MIME-01 | Phase 13 | Pending |
-| MIME-02 | Phase 13 | Pending |
-| MIME-03 | Phase 13 | Pending |
-| MIME-04 | Phase 13 | Pending |
+| MIME-01 | Phase 13 | Complete |
+| MIME-02 | Phase 13 | Complete |
+| MIME-03 | Phase 13 | Complete |
+| MIME-04 | Phase 13 | Complete |
 | GMAIL-01 | Phase 13 | Pending |
 | GMAIL-02 | Phase 13 | Pending |
 | GMAIL-03 | Phase 13 | Pending |

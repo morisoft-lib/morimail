@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 13
 current_phase_name: Gmail Transport and Google Tokens
 status: executing
-stopped_at: Phase 13 context gathered
-last_updated: "2026-12-04T18:00:18.454Z"
+stopped_at: Completed 13-01-PLAN.md
+last_updated: "2026-12-04T18:13:50.641Z"
 last_activity: 2026-12-04
-last_activity_desc: v0.4.0 roadmap created (Phases 13-15, 23/23 requirements mapped)
-state_head: 93d8b488a97bfc93b890fde549fca900207b86f4
+last_activity_desc: Phase 13 execution started
+state_head: 887fc255712f0e287a53ecdbea50d13509e9ee38
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 milestone)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, through Amazon SES, or (from 0.4.0) through the Gmail API, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Phase 13, Gmail Transport and Google Tokens (ends at a hard stop for the owner's live test)
+**Current focus:** Phase 13 — Gmail Transport and Google Tokens
 
 ## Current Position
 
-Phase: 13 (Gmail Transport and Google Tokens) — READY TO EXECUTE
-Plan: — (not planned yet)
+Phase: 13 (Gmail Transport and Google Tokens) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-12-04 — v0.4.0 roadmap created (Phases 13-15, 23/23 requirements mapped)
+Last activity: 2026-12-04 — Phase 13 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -111,6 +111,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P01 | 5 min | 3 tasks | 2 files |
 | Phase 12 P02 | 8 min | 2 tasks | 2 files |
 | Phase 12 P03 | 7 min | 2 tasks | 1 files |
+| Phase 13 P01 | 11 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - SES 401/403 with no known error type maps to auth-required (decision A3); a type is dropped from a mapping set only with a cited source for its status.
 - Sample account files: `transport=graph|ses` (exact, absent means graph); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight (accepted in the Phase 11 UAT). Phase 14 adds `gmail`.
 - [v0.4.0 roadmap]: Gmail sends by media upload (`uploadType=media`, `message/rfc822`), as GMAIL-01 states; this replaces the research default of a JSON `raw` body. Both Google token modes are one public class `GoogleCredentials` in package `google`. 400 `failedPrecondition` maps to sender-rejected (low confidence, settled live).
+- [Phase 13]: MimeWriter treats a blank text or HTML body as absent (same rule as Mail.build) and writes an empty attachment as headers plus the blank line, so base64Length(0) = 0 and written length minus empty-file length equals the sum of base64Length
 
 ### Pending Todos
 
@@ -170,9 +172,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T14:20:45.871Z
-Stopped at: Phase 13 context gathered
-Resume file: .planning/phases/13-gmail-transport-and-google-tokens/13-CONTEXT.md
+Last session: 2026-12-04T18:13:50.598Z
+Stopped at: Completed 13-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

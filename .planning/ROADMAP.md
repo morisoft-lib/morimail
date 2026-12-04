@@ -87,11 +87,11 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
   3. The MIME message the transport writes parses without defects in an independent MIME parser (one recorded check). It has From with display name, To, Cc, Bcc, Reply-To, Subject, Date and MIME-Version, CRLF line ends, base64 bodies in lines of at most 76 characters, and an alternative, related or mixed level only where it has more than one child. Non-ASCII subjects and names become folded RFC 2047 encoded-words, and non-ASCII file names use RFC 2231 `filename*`. No value in a mail can add a header or end a part early.
   4. `gmail` resolves from the built-in list. Sent through `Mailer` to WireMock, a mail goes out as one `POST /upload/gmail/v1/users/me/messages/send?uploadType=media` with `Content-Type: message/rfc822` and a bearer token. Account build fails without a token provider or with an option other than `baseUrl`. `validate` rejects more than 500 recipients, a message over the size constant and a too-long subject before any token request, never naming an address. A 401 is retried once with a fresh token. One WireMock stub per error row proves the mapping: quota 403s, 429 and 5xx are transient (with `Retry-After` seconds when sent); other 403s and a second 401 are auth-required; 400 `failedPrecondition` is sender-rejected; other 4xx are permanent. Messages carry the status and reason only.
   5. The Javadoc of the transport and `GoogleCredentials` states they are safe for concurrent use, and nothing logs a token, body or MIME. The import-rule test, seen red once, keeps `gmail` and `google` apart from each other and from `graph`, `entra` and `ses`. `./mvnw verify` is green offline. `LiveGmailTest` (tag `live`, run with `-Plive`, skipped without its variables, which `.env.sample` lists with where each value comes from) is ready for the owner and prints one report-safe line per case for both auth modes.
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 13-01-PLAN.md — Git-ignore Google key files (the first commit), then the MIME writer with a strict test-only reader, the encoded-word pin, injection refusals and the size estimate
+- [x] 13-01-PLAN.md — Git-ignore Google key files (the first commit), then the MIME writer with a strict test-only reader, the encoded-word pin, injection refusals and the size estimate
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 13-02-PLAN.md — GoogleCredentials for both auth modes (refresh-token tracer, service-account RS256 JWT), cache and error proofs, early Temurin 17 CI round-trip (owner push)
@@ -182,6 +182,6 @@ Phases execute in numeric order: 13 → STOP (owner runs `LiveGmailTest`) → 14
 | 10. SES Transport | v0.3.0 | 4/4 | Complete | 2026-12-01 |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete | 2026-12-01 |
 | 12. SES Docs | v0.3.0 | 3/3 | Complete | 2026-12-04 |
-| 13. Gmail Transport and Google Tokens | v0.4.0 | 0/4 | Not started | - |
+| 13. Gmail Transport and Google Tokens | v0.4.0 | 1/4 | In Progress | - |
 | 14. Live Findings and Gmail in the Serial-Mail Sample | v0.4.0 | 0/TBD | Not started | - |
 | 15. Gmail Docs | v0.4.0 | 0/TBD | Not started | - |
