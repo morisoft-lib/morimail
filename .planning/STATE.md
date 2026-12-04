@@ -3,43 +3,42 @@ gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Amazon SES Support
 current_phase: 12
-current_phase_name: SES Docs
-status: verifying
-stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-12-04T07:21:39.999Z"
-last_activity: 2026-12-02
-last_activity_desc: Phase 12 execution started
-state_head: 9ef96f8bae3a1606d11237bf092080cc0d0cb4e0
+status: completed
+stopped_at: Phase 12 complete — all phases complete
+last_updated: "2026-12-04T07:24:53.998Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 12 complete
+state_head: e8b526f42f5c68a6111439837b8df756302b2d10
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 10
   completed_plans: 10
-  percent: 67
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-01 after Phase 10)
+See: .planning/PROJECT.md (updated 2026-12-04 after Phase 12)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Phase 12 — SES Docs
+**Current focus:** v0.3.0 complete — milestone close
 
 ## Current Position
 
-Phase: 12 (SES Docs) — EXECUTING
-Plan: 3 of 3
-Status: Phase complete — ready for verification
-Last activity: 2026-12-02 - Completed quick task 261202-awq: v0.3.0 audit cleanup
+Phase: 12
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-12-04 — Phase 12 complete
 
-Progress: [███████░░░] 67%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 43
+- Total plans completed: 46
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -58,6 +57,7 @@ Progress: [███████░░░] 67%
 | 09 | 3 | - | - |
 | 10 | 4 | - | - |
 | 11 | 3 | - | - |
+| 12 | 3 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -142,6 +142,7 @@ None yet.
 
 ### Blockers/Concerns
 
+- [Phase 12]: UAT 3/3 passed on 2026-12-04 (owner followed docs/ses-setup.md live from an empty AWS account). Re-review IN-01 (planning IDs such as SES-07, D-06, CLI-17 in Java comments) deferred: the pattern spans other phases' code too, so it is one repo-wide quick task; re-open before the 0.3.0 release. Still unconfirmed live for SES: 40,000,000-byte boundary, AccessDeniedException, throttling and Retry-After, temporary credentials, production access.
 - [Phase 11]: Review findings triaged on 2026-12-02 in quick task 261202-awq (11-REVIEW-DISPOSITION.md): IN-01 to IN-03 fixed; WR-01 (a `${NAME}` in a key of the other transport still fails pre-flight) and WR-02 (a timeout after SES received the request is retried, so a mail can go out twice) accepted as documented. Security audit done (11-SECURITY.md: verified, 0 open threats).
 - [Phase 10]: Owner's `LiveSesTest` run on 2026-12-01 (the hard-stop report, now delivered; details in 10-UAT.md): plain, umlaut, PDF and inline sends accepted; wrong secret -> 403 `InvalidSignatureException` -> auth-required; unverified sender -> 400 `MessageRejected` -> permanent; request id arrives in `x-amzn-RequestId`; a 29,980,000-byte attachment was accepted in about 1 s. Still unconfirmed live: `SignatureDoesNotMatch`, throttling, the 40,000,000-byte boundary, `AccessDeniedException`. Applied in Phase 11 (recorded in 11-LIVE-FINDINGS.md; SES-07 aligned with decision A3); the unconfirmed rows feed Phase 12's live-status column.
 - [Phase 3]: Live test done: PS256 accepted, 403/404 rows confirmed, size limits are binary MiB. Still unverified live: `from` display name, shared mailbox as sender, out-of-scope RBAC, `MailboxNotEnabledForRESTAPI`, mailbox 401 (WireMock-covered only).
@@ -179,10 +180,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:49:22.547Z
-Stopped at: Completed 12-03-PLAN.md
+Last session: 2026-12-04
+Stopped at: Phase 12 complete — all phases complete
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan Phase 11 with `/gsd-plan-phase 11` (or `/gsd-discuss-phase 11` first)
+- Close v0.3.0 with `/gsd-complete-milestone` (the milestone audit from 2026-12-02 predates the Phase 12 UAT; re-run `/gsd-audit-milestone` first if a fresh audit is wanted).

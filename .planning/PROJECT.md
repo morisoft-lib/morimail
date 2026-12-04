@@ -65,6 +65,7 @@ A consumer can send one templated mail with attachments through Microsoft Graph 
 
 - ✓ SES transport: built-in `ses` transport (SES v2 `SendEmail`, Simple content, HTML and text, attachments, `INLINE` images by bare content ID) with hand-written SigV4 on the JDK, limits in `validate`, and errors mapped to transient / permanent / auth-required; accepted by real SES in the owner's live run on 2026-12-01 — v0.3.0 Phase 10 (SIGV-01..03, SES-01..09)
 - ✓ SES in the serial-mail sample: `transport=ses` in the account file (default `graph`), SES keys with secrets read from named environment variables, SES pre-flight checks, shipped example and dev SES account files and `.env.sample` entries; live findings recorded and SES-07 aligned with decision A3 — v0.3.0 Phase 11 (TEST-04, CLI-19..21)
+- ✓ SES docs: `docs/ses-setup.md` from an empty AWS account to a sent campaign and a rerun that sends nothing, followed live by the owner on 2026-12-04 (policy on the domain identity ARN alone, default configuration set needs no extra ARN); spec 10.5, `docs/architecture.md` and README describe the SES transport with the live status of each error row — v0.3.0 Phase 12 (DOCS-08, DOCS-09)
 
 Everything above this line except the Phase 5 to 9 entries shipped in v0.1.0 (released 2026-11-22, `de.morisoft:morimail:0.1.0` on Maven Central).
 
@@ -72,7 +73,6 @@ Everything above this line except the Phase 5 to 9 entries shipped in v0.1.0 (re
 
 v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
 
-- [ ] `docs/ses-setup.md` and an owner-run live test
 
 ### Out of Scope
 
@@ -161,4 +161,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-01 after Phase 11*
+*Last updated: 2026-12-04 after Phase 12*

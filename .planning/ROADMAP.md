@@ -52,7 +52,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 10: SES Transport** - Built-in `ses` transport: SigV4 signing on the JDK, account options, the SES v2 `SendEmail` body (HTML and text, attachments, inline images), SES limits in `validate` and the error mapping, all proven offline. Ships `LiveSesTest` and ends at the owner's live-test STOP. (completed 2026-12-01)
 - [x] **Phase 11: Live Findings and SES in the Serial-Mail Sample** - Error mapping and limits corrected from the owner's live run, then `transport=ses` in `account.properties` with secrets read from named environment variables, proven end to end against WireMock (completed 2026-12-01)
-- [ ] **Phase 12: SES Docs** - `docs/ses-setup.md` from an empty AWS account to a sent campaign, and the spec, `docs/architecture.md` and README describing the SES transport with a live-status column
+- [x] **Phase 12: SES Docs** - `docs/ses-setup.md` from an empty AWS account to a sent campaign, and the spec, `docs/architecture.md` and README describing the SES transport with a live-status column (completed 2026-12-04)
 
 > **HARD STOP between Phase 10 and Phase 11 (owner live test, REQUIREMENTS.md default 8).** When Phase 10 is verified and committed, report to the owner and stop. Claude does not run the live test and sends no real mail. The owner runs `LiveSesTest` with `-Plive` and reports sanitised results. Phases 11 and 12 do not start before that report. See the checkpoint block under Phase 10.
 
@@ -170,7 +170,7 @@ Plans:
   1. `docs/ses-setup.md` takes the owner from an empty AWS account to a campaign whose second run sends nothing. It covers, in order: the region, identity verification, the sandbox and production access, a minimal IAM policy, credentials for the sample, a default configuration set on the identity, and the at-least-once and daily-quota notes. The IAM actions and the resource format come from the current AWS page. Every example value is an AWS documented example (`AKIAIOSFODNN7EXAMPLE`, `123456789012`) or uses `example.com`.
   2. The spec and `docs/architecture.md` describe the SES transport: options, body, limits and error table. The error table has a live-status column filled from the Phase 11 findings. Both documents list each deviation from the AWS documentation found in Phases 10 and 11.
   3. The README describes the SES transport with a copyable account example that compiles as written, and its sample section shows `transport=ses`.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -213,4 +213,4 @@ Phases execute in numeric order: 10 → STOP (owner runs `LiveSesTest`) → 11 �
 | 9. v0.2.0 tech debt cleanup | v0.2.0 | 3/3 | Complete | 2026-11-24 |
 | 10. SES Transport | v0.3.0 | 4/4 | Complete    | 2026-12-01 |
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete    | 2026-12-01 |
-| 12. SES Docs | v0.3.0 | 3/3 | In Progress | - |
+| 12. SES Docs | v0.3.0 | 3/3 | Complete    | 2026-12-04 |
