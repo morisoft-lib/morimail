@@ -1,340 +1,536 @@
 # Pitfalls Research
 
-**Domain:** Adding a built-in Amazon SES v2 `SendEmail` transport with hand-written AWS SigV4 to an existing Java 17 mail library (JDK `HttpClient` + Jackson only), plus sample-CLI support, docs and a live test (milestone v0.3.0)
-**Researched:** 2026-11-30
-**Confidence:** HIGH on SigV4 mechanics, the SES v2 request shape and the documented error list (official AWS docs, the botocore service model, and two experiments run in this session). MEDIUM on what real SES responses look like for each error (the docs list names and statuses, but only the owner's live test shows real bodies, as with Graph in 0.1.0). LOW items are marked.
+**Domain:** Adding a built-in Gmail API `users.messages.send` transport with hand-written RFC 5322 / MIME on the JDK, plus two Google token providers (service account with domain-wide delegation, consumer-supplied refresh token), sample-CLI support, docs and an owner-run live test, to an existing Java 17 library (JDK `HttpClient` + Jackson only) — milestone v0.4.0
+**Researched:** 2026-12-04
+**Confidence:** HIGH on Google's published facts (read from Google pages and the live Gmail API discovery document today, with URLs below). MEDIUM on MIME rules (RFCs I know well, one re-read today) and on community-reported Gmail behaviour. LOW items are marked. Gmail behaviour that no Google page states is collected in the live-test list (L1 to L9) and must not be treated as settled until the owner has run it.
 
-**Phase labels used below.** The roadmap does not exist yet, so the "Phase to address" lines use five proposed topics. The roadmapper may merge or split them:
-- **P-SIGN** - SigV4 signer and its tests.
-- **P-BODY** - SES request body and the transport's `validate` (limits, encoding).
-- **P-ERR** - error mapping.
-- **P-CLI** - sample CLI `transport=ses` and the WireMock campaign.
-- **P-DOCS** - `docs/ses-setup.md`, spec and architecture updates, owner-run `LiveSesTest`.
+**Phase labels used below.** The roadmap for v0.4.0 does not exist yet (the next phase number is 13). The "Phase to address" lines use six proposed topics. The roadmapper may merge or split them; the likely shape is the first three as one "transport" phase, then the hard stop, then the sample and the docs, as in v0.3.0.
+- **P-AUTH** - the two Google `TokenProvider`s (JWT signing, PEM parsing, token cache, token error mapping).
+- **P-MIME** - the hand-written MIME builder (headers, encodings, structure).
+- **P-SEND** - the Gmail transport itself: request shape, `raw` encoding, `validate` limits, error mapping, registration.
+- **P-LIVE** - the owner-run live test (hard stop) and the correction of the error table afterwards.
+- **P-CLI** - sample `transport=gmail`.
+- **P-DOCS** - `docs/gmail-setup.md`, spec, `docs/architecture.md`, README.
 
-**Evidence run in this session (not just read):**
-1. A hand-written SigV4 signer in Python produced the same `Authorization` header as `curl 8.18 --aws-sigv4 "aws:amz:eu-central-1:ses"` for a POST to `localhost:PORT`, including `host:localhost:PORT` in the signed headers. This shows that curl is usable as an independent offline oracle.
-2. The same signer reproduced the signature `5fa00fa3...fbf31` of the AWS `get-vanilla` test vector (awslabs/aws-c-auth `tests/aws-signing-test-suite/v4`). This is a published known-answer vector.
-3. JDK 21 `HttpClient`: setting a `Host` header throws `IllegalArgumentException: restricted header name: "Host"`. The client itself sends `Host: localhost:18082` (with the port). Over cleartext it also adds `Connection: Upgrade, HTTP2-Settings`, `Upgrade: h2c` and `User-Agent`, which must not be signed.
-4. The botocore `sesv2` service model (signingName `ses`, endpointPrefix `email`, protocol `rest-json`) lists exactly the eight SendEmail errors in the AWS docs.
+**What was read and what was not.** Read today (2026-12-04), primary: the Gmail API discovery document (`https://gmail.googleapis.com/$discovery/rest?version=v1`, revision 20261201), the Gmail quota, error, sending, upload and scopes pages, the service-account OAuth page, the OAuth overview page (refresh-token expiry), the OAuth app audience page, the Workspace domain-wide-delegation and sending-limit pages, the Gmail help pages for blocked file types, attachment size, sending limits and send-as, the Cloud secure-by-default and service-account policy pages, and RFC 2047 section 2 and 5. Not read as primary and therefore only MEDIUM or LOW: any statement about Gmail rewriting `From`, `Message-ID` or `Date`, stripping `Bcc`, the size of the JSON (non-upload) path, and the exact bodies of Gmail's error answers. The existing code (`MailAddress`, `Mail.Builder`, `SesTransport.fromEmailAddress`, `EntraClientCredentials`, `SendCommand`, `ImportRulesTest`, `.gitignore`) was read to see what the core already guarantees and what it does not.
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Copying the Graph error table (status-class rules) onto SES
+### Pitfall 1: Header injection and unquoted values in hand-written MIME
 
 **What goes wrong:**
-The Graph transport maps by status class: 403 and 404 become `SenderRejectedException`, 429/5xx become transient, and every other 4xx is permanent (`docs/architecture.md` row for §6.3). On SES this is wrong in four ways:
-- SES throttling can arrive as **HTTP 400** with code `ThrottlingException` (AWS Common Errors lists `ThrottlingException` as 400). The send-rate and daily-quota failures are documented as `ThrottlingException` ("Maximum sending rate exceeded", "Daily message quota exceeded"). `TooManyRequestsException` is 429. A status-class rule turns a throttle into `PermanentMailException`, and the sample then fails the row.
-- A 403 is **not** a sender problem. `SignatureDoesNotMatch`, `InvalidSignatureException`, `UnrecognizedClientException`, `InvalidClientTokenId`, `ExpiredTokenException`, `IncompleteSignature` and `OptInRequired` are all 403 and are credential problems (`AuthRequiredException`).
-- SES **403 `AccessDeniedException`** is the case that looks like Graph's 403 (a grant is missing).
-- SES **404** is `NotFoundException` or `UnknownOperationException` (a missing resource or a wrong endpoint path). It does not mean "the mailbox does not exist".
-
-Four of the SES errors that matter (`MessageRejected`, `MailFromDomainNotVerifiedException`, `SendingPausedException`, `AccountSuspendedException`) share **HTTP 400** with `BadRequestException`, so the status alone cannot separate "stop the campaign" from "fix this mail".
+A value that reaches a MIME header is written as it is. The core rejects only a carriage return or line feed (`MailAddress.hasLineBreak`) in the subject, display name, file name, content type and content ID. It does not reject other control characters, a `"`, `\`, `;` or `,` in a display name or file name, a content type such as `image/png; name=x` or `text/html; charset=utf-7`, or a content ID with non-ASCII or control characters (the content-ID rule rejects only white space, quotes, parentheses and angle brackets). Written raw into a header, these break parsing (a comma in a display name splits the recipient list), inject extra parameters, or produce a header Gmail answers with `400`. Because the library is generic and the values often come from CSV rows and templates, this is also a header-injection channel for whatever the core let through.
 
 **Why it happens:**
-The Graph table was confirmed live and has "one rule instead of a list" as its design goal. SES puts the discriminating information in the error type (`x-amzn-ErrorType` header, or `__type`/`code` in the body), not in the status.
+In Graph and SES the transport put these values into JSON fields, so quoting and encoding were the server's job. With raw MIME the transport is the serializer, and the core's checks were written for "no line break", which was enough for JSON.
 
 **How to avoid:**
-Route by **error type first, then by status class as the fallback**. Proposed table (recommendation; the roadmap should record it as correctable in the same way as the Graph table, with a "live status" column):
-
-| Signal | Exception | Confidence |
-|---|---|---|
-| `IOException`, timeout, interrupted | `TransientMailException` | HIGH (same as Graph) |
-| 429 or `TooManyRequestsException` or `ThrottlingException` (any status) | `TransientMailException`, `retryAfter` only when a `Retry-After` header holds seconds | HIGH on names, MEDIUM on real bodies |
-| 408, 500, 502, 503, 504, `InternalFailure`, `ServiceUnavailable`, `RequestTimeoutException` | `TransientMailException` | HIGH |
-| `UnrecognizedClientException`, `InvalidClientTokenId`, `InvalidSignatureException`, `SignatureDoesNotMatch`, `IncompleteSignature`, `ExpiredToken`/`ExpiredTokenException`, `MissingAuthenticationToken`, `NotAuthorized`, `OptInRequired`, and any other 401/403 with an unknown code | `AuthRequiredException` | HIGH on names |
-| `AccessDeniedException` (403) | `SenderRejectedException` (the IAM grant for the identity is missing, the closest analog of Graph's 403). Alternative: `AuthRequiredException`. Both stop the sample with exit 3, so this is low-stakes and reversible | MEDIUM, owner decision |
-| `MailFromDomainNotVerifiedException`, `SendingPausedException`, `AccountSuspendedException` | `SenderRejectedException` | HIGH on names |
-| `MessageRejected` | `PermanentMailException`; `SenderRejectedException` when the message contains the fixed phrase "not verified" (see Pitfall 3) | MEDIUM |
-| `BadRequestException`, `LimitExceededException`, `ValidationError`, `MalformedHttpRequestException`, `RequestEntityTooLargeException` (413) | `PermanentMailException` | HIGH on names |
-| `NotFoundException`, `UnknownOperationException` (404) | `PermanentMailException`. Do **not** copy Graph's 404 to `SenderRejectedException` | HIGH |
-| Anything else: 5xx transient, other 4xx/3xx permanent, redirects never followed | class rule, as for Graph | HIGH |
-
-Read the error type from the `x-amzn-ErrorType` header first, then body `__type`, then body `code`. Sanitize it per the Smithy restJson1 rule: cut at the first `:`, then keep what follows the first `#`. The header can read `ThrottlingException:http://internal.amazon.com/coral/com.amazon.coral.service/` and the body type can read `com.amazon.coral.service#UnrecognizedClientException`. Compare case-sensitively against a small set of names.
+Treat every value as untrusted at the point where it is written, not in the core. One small header-writing method in the `gmail` package:
+- Subject, display names: RFC 2047 encoded-words whenever the text is not short printable ASCII (see Pitfall 2). A B-encoded word can carry any byte, so a NUL, a tab or a U+2028 cannot break the line.
+- Display name that is printable ASCII with specials (`, ; : < > ( ) @ " \`): a quoted string with `\` and `"` escaped, as `SesTransport.fromEmailAddress` already does.
+- File name: plain quoted string only for a conservative ASCII set; anything else as RFC 2231 `filename*=UTF-8''%XX...` (percent-encoding turns every dangerous byte into `%XX`).
+- Content type: in `validate`, accept only `type/subtype` made of RFC 2045 token characters (no space, `;`, `"`, `=`, control or non-ASCII). Reject, do not repair.
+- Content ID: in `validate`, accept only printable ASCII without `<`, `>`, `"`, `\`, `;`; reject non-ASCII (a `Content-ID` header cannot carry an encoded-word, and `cid:` URLs are percent-encoded by RFC 2392, so the HTML and the header would disagree).
+- Email addresses: the core already forbids whitespace, control characters and `, ; < > ( ) [ ] \ " :`. Add in `validate`: ASCII only in the whole address (the core allows non-ASCII; a raw non-ASCII address in a header needs SMTPUTF8, which this library does not claim), as SES does for the local part.
+- Never build a header with `String.format` over unchecked values; build with one method that throws `InvalidMailException` for a value it cannot write safely.
 
 **Warning signs:**
-A WireMock test passes only because the stub uses the status the author expected. A stub with `400` plus `ThrottlingException` and a stub with `403` plus `SignatureDoesNotMatch` do not exist in the test class.
+A unit test with `Müller, "Hans" <x>`, a subject `a\u0000b`, a file name `x";y.pdf`, a content type `text/plain; boundary=x` and a display name of 3000 characters. If any produces a header that an independent parser (see Pitfall 17) reads differently from the input, the writer is wrong.
 
-**Phase to address:** P-ERR. Add the stubs listed in the checklist below before writing the mapper.
+**Phase to address:** P-MIME (writer), P-SEND (`validate` rules for content type, content ID, ASCII addresses).
 
 ---
 
-### Pitfall 2: Treating throttling as one thing (rate vs daily quota) and getting no `Retry-After`
+### Pitfall 2: RFC 2047 encoded-words done as in SES (one line, joined by a space)
 
 **What goes wrong:**
-The sample CLI retries a `TransientMailException` three times with `retryAfter.orElse(30 s)` (`SendCommand.DEFAULT_RETRY_WAIT`), capped at 5 minutes. SES documents no `Retry-After` header for `TooManyRequestsException` or `ThrottlingException` (searched AWS docs and the SDK references; nothing found, so treat as absent). The only wait advice is "wait up to 10 minutes and retry" (SES quota-errors page). The consequence:
-- A *rate* throttle ("Maximum sending rate exceeded", sandbox limit 1 mail per second) clears in seconds. The default 30 s wait is fine.
-- A *daily quota* throttle ("Daily message quota exceeded", sandbox limit 200 per 24 hours) does not clear for hours. Every remaining row burns 4 attempts and about 90 seconds before failing. SES also drops the message and never queues it.
+The SES transport's `fromEmailAddress` splits a long non-ASCII name into 45-byte B-words and joins them with a single space, with the comment "There is no header folding". That was correct for SES, where the value sits in a JSON field. In a raw MIME header the same output has lines far over the 76 characters that RFC 2047 allows for a line holding encoded-words ("each line of a header field that contains one or more 'encoded-word's is limited to 76 characters", RFC 2047 section 2). Several other things go wrong in the same area:
+- An encoded-word inside a quoted string (`"=?UTF-8?B?...?=" <a@example.org>`) is not decoded by a strict parser (RFC 2047 section 5 forbids it); many clients tolerate it, some show the raw `=?UTF-8?B?`.
+- A word cut inside a UTF-8 sequence or a surrogate pair gives garbage characters at the join (the SES code avoids this by splitting at code points; the Gmail code must keep that test).
+- A recipient header (`To`, `Cc`, `Bcc`) with many addresses written on one line exceeds the hard limit of 998 characters per line (RFC 5322 section 2.1.1) at about 30 recipients with names. Gmail's per-message limit is 500 recipients, so a legitimate mail reaches this.
+- A long ASCII subject with no spaces cannot be folded (folding is only allowed at white space) and also breaks the 998 limit.
+- A subject that contains the literal text `=?utf-8?q?...?=` is decoded by clients and displays something other than what was written.
 
 **Why it happens:**
-Both arrive under the same error type, and the transport has no way to say "transient, but not before tomorrow".
+The encoded-word helper exists and looks reusable, and `graph`, `entra` and `ses` are kept apart on purpose (`ImportRulesTest`), so the helper is copied, and the "no folding" assumption is copied with it.
 
 **How to avoid:**
-- Read `Retry-After` exactly as Graph does (seconds only, otherwise none). Do not invent a header SES does not document. Do not parse an HTTP-date.
-- Keep both throttles `TransientMailException` (the library never retries, so the category is honest). Recommendation for the daily quota: when the error message contains the fixed phrase "Daily message quota exceeded" (a non-secret AWS phrase, used only to classify and never echoed), return `PermanentMailException` so the sample does not spend four attempts per row. This is a MEDIUM-confidence match on text AWS documents for the **v1/shared** page; the v2 body text is unverified until the live test. If the owner prefers no text matching, accept the retry cost and document it in `docs/ses-setup.md`. Low-stakes and reversible either way.
-- State in the docs that the sandbox allows 1 mail per second and 200 per 24 hours (the sample's default of 20 mails per minute stays under the rate).
+- Copy the helper into the `gmail` package (the import rule requires a copy) but change the join to `CRLF SP` so each encoded-word sits on its own folded line (RFC 2047 section 2: words separated by CRLF SPACE; decoders drop that white space between adjacent encoded-words).
+- Use one rule for subject and names: if the text is not printable ASCII, or is longer than about 60 characters, or contains `=?`, encode it all as B-words of at most 45 bytes (72 characters, under 75). Encoding a long ASCII subject costs only readability of the raw MIME and removes the "cannot fold" problem.
+- A display name is encoded as a whole, never as a part of a quoted string; the address stays outside as `<addr>`.
+- Fold the `To`, `Cc`, `Bcc` lists after each comma with `CRLF SP`. A single address longer than 998 characters is impossible after `validate` (cap address length at 254 as RFC 5321 does).
+- Keep the surrogate-pair and 4-byte emoji tests from SES (emoji in a name, two-word umlaut name).
 
 **Warning signs:**
-The mapper has a single branch for "throttling" with no test that exercises the daily-quota body. The sample output shows `transient, retry 1/3 in 30s` for every row after the quota is gone.
+Any generated header line longer than 76 characters when it holds an encoded-word, or longer than 998 characters at all. Add an assertion in the MIME tests that no line of the output exceeds 998 characters and no header line holding `=?` exceeds 76.
 
-**Phase to address:** P-ERR (mapping and doc text) and P-DOCS (sandbox limits in `ses-setup.md`).
+**Phase to address:** P-MIME.
 
 ---
 
-### Pitfall 3: Echoing SES error text (it contains addresses, ARNs, account IDs and the canonical request)
+### Pitfall 3: Line endings, base64 line length, bare LF from templates, long HTML lines
 
 **What goes wrong:**
-Several SES and AWS-front-door messages carry exactly what the library promises never to expose:
-- Unverified identity: "Email address is not verified. The following identities failed the check in region *region*: *identity1*, *identity2*, ..." lists sender **and recipient** addresses (AWS sending-errors page). It is returned as `MessageRejected` / 400 (AWS Knowledge Center "ses-554-400-message-rejected-error").
-- `AccessDeniedException` messages name the IAM principal ARN, the action and the resource ARN (including the account ID and the identity). The exact v2 text was not retrieved, so this is from general AWS behaviour: MEDIUM.
-- Signature errors, historically, quote the canonical string and string-to-sign that the server computed. The IAM troubleshooting page says to "compare the canonical request and string ... with the value in the error message". The text includes the host, header names and dates. Never copy it into an exception.
-
-The Graph transport already solved this: messages carry status, a cleaned code and the request-id only (G-03-2, confirmed live).
+- The message uses `\n` (a Java text block, `System.lineSeparator()`, `%n`, or a template with Unix newlines) where MIME requires CRLF. Gmail often accepts it, which hides the bug until a stricter hop or client sees it.
+- The base64 of an attachment is written in one 40-megabyte line (limit 998, and 76 by RFC 2045 for encoded text), or with `Base64.getEncoder()`; `Base64.getMimeEncoder()` gives 76-character lines with CRLF but writes no CRLF after the last line, so the next boundary is glued to the final base64 characters (`...AAA==--boundary`) and the attachment is corrupt or lost.
+- A body written as 7bit/8bit keeps the template's own line structure. Mail templates are often one very long line of HTML (over 998 characters) or contain bare LF, both illegal in 7bit/8bit parts.
+- The boundary line is not preceded by CRLF, or the blank line between headers and body is missing (the body is then read as a malformed header).
 
 **Why it happens:**
-The AWS error text is the most helpful string in the response, so it is tempting to append it.
+JSON transports never needed line discipline. The temptation to write bodies "as they are, 8bit" is strong because it reads well in a debugger.
 
 **How to avoid:**
-Use the Graph message shape: `SES sendEmail failed: HTTP <status>, code <cleaned type>, request-id <cleaned id>`. Take the request ID from the `x-amzn-RequestId` header (standard AWS header; presence for SES v2 not confirmed in the docs, so MEDIUM; fall back to "-" through `clean`). Parse the body message only **inside** the mapper to classify (the two fixed phrases above) and drop it. Run `type` and `request-id` through the same `clean` logic as `GraphTransport.clean`, copied into `ses` because `graph`, `entra` and `ses` do not import each other (project precedent: "written twice on purpose", pinned equal by a test, as for the `cid:` pattern). Add `ses` to `ImportRulesTest`.
-
-Tests: a stub body that contains `person@example.org`, `arn:aws:iam::123456789012:user/x` and a fake canonical request must produce an exception whose message and cause contain none of them.
+- Write every part body as base64 (UTF-8 bytes of text and HTML, file bytes for attachments) through `Base64.getMimeEncoder(76, new byte[] {'\r','\n'})`, and always append CRLF after the encoded body before the boundary line. This removes bare-LF and long-line problems for bodies by construction, and keeps one encoding path for text, HTML and files (Rule 0: no quoted-printable encoder to get wrong). The cost is 33 percent size on text, which is small next to attachments. Deliverability: some spam filters score base64 text parts slightly worse (community claim, not verified, LOW); if the live test shows spam-foldering, switch text parts to quoted-printable in a later milestone, not now.
+- All structural newlines come from one constant `CRLF = "\r\n"`; headers are assembled as bytes in a `ByteArrayOutputStream` or a `StringBuilder` with explicit `\r\n`, never `println`.
+- A boundary cannot collide with a base64 body: base64 text never contains `-`, and a delimiter line starts with `--`. If every body is base64, no collision scan is needed; pick the boundary as a fixed prefix with a hyphen plus a random UUID, quoted in the header, at most 70 characters. State this reasoning in a code comment, because it is the reason no scan exists.
+- Test with an attachment whose size is 0, 1, 2, 3, 56, 57, 58 and 100,000 bytes (the sizes around the 57-byte line unit and the padding cases) and parse the output back with an independent parser (Pitfall 17).
 
 **Warning signs:**
-`e.getMessage()` of a mapped exception is longer than about 150 characters. The mapper stores the raw body in the exception or passes `cause`s that hold the body.
+The independent parser reports defects such as "missing end boundary" or an attachment of the wrong length; any byte `\n` not preceded by `\r` in the output (assert this in a test over the whole message).
 
-**Phase to address:** P-ERR. The address scrub copy and the `ImportRulesTest` entry belong to the first phase that adds the `ses` package.
+**Phase to address:** P-MIME.
 
 ---
 
-### Pitfall 4: A signature that WireMock accepts but AWS rejects (wrong host, wrong service name, wrong header set)
+### Pitfall 4: Wrong MIME tree (alternative order, related vs mixed) and Content-ID syntax
 
 **What goes wrong:**
-WireMock does not verify SigV4. Every unit test passes while the first live call returns `403 SignatureDoesNotMatch`. The specific traps, each of which is silent offline:
-1. **Signing service name.** The hostname is `email.<region>.amazonaws.com`, but the credential scope uses `ses` (`signingName: ses` in the botocore model, endpointPrefix `email`). Using `email` fails live only.
-2. **Host with port.** The JDK client sets `Host` itself, includes the port when the URI has an explicit one (`localhost:18082` observed), and refuses a user-set `Host` (`restricted header name`). The signer must build `host` from the same `URI`: `uri.getHost()` plus `:port` when a port is present. Using `getHost()` alone signs `localhost` while the wire carries `localhost:PORT`. WireMock hides this. Real SES has no port. (Whether the JDK drops an explicit `:443` on `https` was not tested; strip default ports in the signer to match the AWS SDK convention.)
-3. **Header set.** AWS: sign `host`, any `x-amz-*` header you send (so `x-amz-date` and `x-amz-security-token`), and `content-type` if present. Do not sign hop-by-hop headers (`connection`, `user-agent`, `upgrade`, `transfer-encoding` ...); the JDK adds several of them on its own. Recommended signed set: `content-type;host;x-amz-date` plus `x-amz-security-token` when a token is given. The value of `content-type` signed must be byte-for-byte what is sent.
-4. **Payload hash over the sent bytes.** Serialize once to `byte[]`, hash that array, send that array (`BodyPublishers.ofByteArray`). Never re-serialize between hashing and sending (key order, escaping).
-5. **No `x-amz-content-sha256` is needed.** It is documented as required for S3 only. Do not add it (an unsigned extra `x-amz-*` header is not allowed; docs say all `x-amz-*` headers you send must be signed).
-6. **Canonical URI and query.** The SES path `/v2/email/outbound-emails` needs no encoding and there is no query. Keep the encoder trivially correct, but if a `baseUrl` path prefix is ever allowed, non-S3 services double-encode the path. Do not support a prefix (Rule 0).
-7. **Date format.** `yyyyMMdd'T'HHmmss'Z'` in UTC. Common errors: `YYYY` (week-based year), `hh` (12-hour), default zone, default locale digits. Use `DateTimeFormatter.ofPattern(..., Locale.ROOT).withZone(UTC)`. The credential-scope date must equal the date part of `x-amz-date` (AWS error "Date in Credential scope does not match YYYYMMDD ...").
-8. **Hex case.** Lowercase hex only. `HexFormat.of()` (JDK 17) is lowercase.
-9. **Mac is not thread-safe.** `Mac.getInstance("HmacSHA256")` per call, not a shared field. The transport must be safe for concurrent use (project rule).
-10. **Sign per send.** Never cache a signed request or signature, because the sample retries by calling `send` again and the date must be fresh.
+- `multipart/alternative` parts in the wrong order: the plain-text part must come first and the HTML part last (the last part is the preferred one). Reversed, clients show the plain text.
+- Inline images placed in `multipart/mixed` instead of `multipart/related` with the HTML: Outlook then lists them as attachments and may not render them in the body.
+- Wrong nesting when some parts are missing. The shapes are: text only, HTML only, text plus HTML, each with or without inline images, each with or without attachments. A fixed three-level tree with empty levels produces empty multiparts, which some clients reject.
+- `Content-ID: logo` without angle brackets (the header needs `<logo>`), or angle brackets copied into the HTML (`src="cid:<logo>"`). In this repository the core stores the bare ID and checks the HTML against it, so the transport must add the brackets in the header only. (Graph used a bare `contentId` in JSON; that confirmed behaviour does not carry over to MIME.)
+- A text-only mail and an HTML-only mail: the core allows both (an HTML body, an optional text body); the transport must handle `html == null` if the core allows it, and must not emit a `multipart/alternative` with one part.
+- Inline images with `Content-Disposition: attachment` (shown as attachments) or an attachment without `Content-Disposition` at all.
+
+**Why it happens:**
+The tree is easy to get right for the one shape the developer tests first.
 
 **How to avoid:**
-- **Known-answer test:** the `get-vanilla` vector (`AKIDEXAMPLE`, `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY`, `20150830T123600Z`, `us-east-1`, service `service`, `host:example.amazonaws.com`, signature `5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31`). Reproduced in this session. Add a second known answer for a POST with a body and one with a session token.
-- **Independent oracle, as for PS256 vs OpenSSL in 0.1.0:** compute the expected `Authorization` for a fixed date with `curl --aws-sigv4 "aws:amz:<region>:ses" --user AK:SK -H "x-amz-date: ..." -H "content-type: application/json" -d @body` against a throwaway local listener, and paste the resulting header into the test as the expected value (the experiment in this session did this and matched). curl must be run once by hand or in a script, not in CI (`mvn verify` must stay offline and JDK-only).
-- **Wire-level assertion:** with WireMock, assert that the `Authorization` header's `SignedHeaders` lists exactly the headers present on the request, and that the signed `host` equals the received `Host` header (including `:port`). This is the test that would have caught pitfall 2 above.
-- **Inject a `Clock`** (package-private constructor argument) so the date is fixed in tests. Do not add an interface for it.
+Build the tree bottom-up from the data: `body = text? html? (alternative if both)`, then `related = body + inline images` if there are inline images, then `mixed = related + attachments` if there are attachments. Emit a multipart only when it has two or more children. Inline parts get `Content-Disposition: inline; filename=...` and `Content-ID: <id>`; regular attachments `Content-Disposition: attachment; filename=...`. Write a table-driven test over the 2 x 2 x 2 x 2 combinations that parses the result and asserts the type tree and the part order. In the Gmail live test, send one mail with text, HTML, an inline image and an attachment and check it in Gmail web and one desktop client (the Graph inline test was also a live check, "renders inline live").
 
 **Warning signs:**
-There is no test that contains a hard-coded expected signature. The signer test only checks "header starts with `AWS4-HMAC-SHA256`".
+The inline image shows as an attachment chip in Gmail or Outlook; the plain text shows instead of the HTML.
 
-**Phase to address:** P-SIGN (known-answer vectors, curl oracle, wire assertion). P-DOCS (owner's live test is the only proof against real AWS).
+**Phase to address:** P-MIME (tree and tests), P-LIVE (render check).
 
 ---
 
-### Pitfall 5: Session token handling (header, signing, empty strings)
+### Pitfall 5: The `raw` field must be base64url; Jackson and the MIME encoder produce the wrong thing
 
 **What goes wrong:**
-- With temporary credentials the token goes in `x-amz-security-token`. AWS says the header must be listed among the canonical headers when you use temporary credentials ("You must add this header in the list of CanonicalHeaders"). Adding it **after** signing is the S3-style alternative that some services accept, but it is not documented for SES (unverified). Sign it.
-- `ExpiredTokenException` (403) is the normal end of a session token. It maps to `AuthRequiredException`; the consumer builds a new account with a new token. Name this in the message hint (not in AWS text).
-- An environment variable that exists but is empty (`AWS_SESSION_TOKEN=""`) becomes a blank header value. Treat null **and** blank as "no token", so no `x-amz-security-token` header and no entry in `SignedHeaders`.
-- A token or key read from a file or environment variable with a trailing newline makes the JDK throw `IllegalArgumentException` that **quotes the header value** (the same reason `GraphTransport.requireToken` exists). That leaks the session token into a stack trace.
+Google defines `raw` as "The entire email message in an RFC 2822 formatted and base64url encoded string" (discovery document, revision 20261201; HIGH). Standard base64 (`+`, `/`) gives a 400. This repository's habit points the wrong way: Graph and SES put attachment bytes into Jackson `byte[]` properties, and Jackson writes a `byte[]` as standard base64. Putting the MIME bytes into an `ObjectNode.put("raw", byte[])` or a POJO field of type `byte[]` compiles and fails at runtime. `Base64.getMimeEncoder()` for the `raw` field adds CRLF every 76 characters (invalid inside a JSON string value and not base64url anyway). Whether Gmail accepts padded `=` or only unpadded text is not stated; Google's own samples use Python `urlsafe_b64encode` (padded) and Java `encodeBase64URLSafeString` (unpadded), so both appear to be accepted (MEDIUM; the sending guide read today says only "base64URL encoded").
+
+**Why it happens:**
+Copying the Graph transport (which uses Jackson's `byte[]` base64) as a template.
 
 **How to avoid:**
-Validate the three credential strings when the account/transport is built: access key ID and secret non-empty, no whitespace or control characters or non-ASCII, session token either absent/blank or printable ASCII without whitespace. Throw `AuthRequiredException` or `IllegalArgumentException` with a message that names the **option**, never the value (copy the `requireToken` pattern). Never print the access key ID in a message either.
+Encode the MIME bytes once with `Base64.getUrlEncoder().withoutPadding().encodeToString(mimeBytes)` and put the resulting `String` in the JSON with `ObjectNode.put("raw", String)`. A unit test decodes the sent `raw` with `Base64.getUrlDecoder()` and compares the bytes with the MIME the builder produced, and asserts the string contains neither `+`, `/` nor line breaks. Include one MIME whose standard base64 would contain `+` and `/` (bytes `0xFB 0xFF`) so the test fails if the wrong encoder is used. The live test settles padded versus unpadded (L3).
 
 **Warning signs:**
-No test with a token and one without. No test whose credential has a trailing `\n`.
+WireMock tests that never decode `raw` (they pass with any string); a 400 `invalidArgument` on the first live send.
 
-**Phase to address:** P-SIGN (header in the signed set, blank handling) and P-CLI (the sample reads env vars named in `account.properties`; a missing or empty variable must say which variable, not what it holds).
+**Phase to address:** P-SEND.
 
 ---
 
-### Pitfall 6: Attachments without `ContentTransferEncoding: BASE64` (Classmethod finding: confirmed by current AWS docs)
+### Pitfall 6: Size limits counted on the wrong thing, and the 35 MB that is not the JSON limit
 
 **What goes wrong:**
-The SES v2 `Attachment` object has two separate encodings: `RawContent` is base64 only to get binary into JSON ("stage 1"), and `ContentTransferEncoding` tells SES how to encode the part in the final MIME message ("stage 2"). The Classmethod article (April 2025, Japanese) says `ContentTransferEncoding` must be set to `BASE64` although the docs then did not mention it. The current AWS attachments page now **documents the default as `SEVEN_BIT`** and every example sets `"ContentTransferEncoding": "BASE64"`. A binary PDF or PNG placed in a 7-bit MIME part can be corrupted or refused. The exact outcome of omitting the field was not documented anywhere (UNVERIFIED), so do not rely on it.
+Several different numbers are in play and they are easy to mix up:
+- The discovery document gives the media-upload `maxSize` of `messages.send` as `36700160` bytes, which is 35 MiB, accepting `message/*` on `/upload/gmail/v1/users/{userId}/messages/send` (HIGH, read today). That is the limit of the upload endpoint. The ordinary JSON endpoint `/gmail/v1/users/{userId}/messages/send` carrying `{"raw": "..."}` has no published limit on the pages read today. A third-party guide says the JSON path "works for messages up to 5 MB" (MEDIUM-LOW, vendor blog, not Google), and a WordPress support thread reports a 413 for a file of about 11 MB. The Google uploads guide calls simple upload suitable "for quick transfer of smaller files, for example, 5 MB or less" (that is a recommendation, not a stated hard limit).
+- Gmail's own message limit is separate and lower: the help page says "For personal Gmail accounts, the limit is 25 MB" for attachments, and that "your Google Workspace administrator sets the attachment sending limits" for work accounts (no figure). Whether the API enforces 25 MB at send time or the mail bounces afterwards is not stated (L4).
+- Sizes grow twice: base64 of attachments in the MIME is 4/3 plus a CRLF per 76 characters (about 1.37 times the file), and `raw` base64url of the MIME is another 4/3 inside the JSON. A 5 MiB attachment makes about 6.8 MiB of MIME and about 9.1 MiB of JSON. The SES estimate ignored MIME line breaks and was "about 2.6% optimistic"; for Gmail, where the MIME is the payload, the line breaks must be counted.
+- Memory: the file bytes, the MIME bytes, the base64url string and the JSON body exist at the same time, about four copies. A 25 MiB attachment needs well over 100 MiB of heap per concurrent send.
+
+**Why it happens:**
+"35 MB" is the number found first; the Graph and SES `validate` code counted one encoding.
 
 **How to avoid:**
-Always send `"ContentTransferEncoding": "BASE64"` for every attachment, regular and inline. Encode `RawContent` with `Base64.getEncoder()` (standard alphabet, padding, **no line breaks**). Do not use `getMimeEncoder()` (inserts CRLF every 76 characters) or `getUrlEncoder()` (different alphabet). The Graph transport already uses `Base64.getEncoder()`; copy that choice, not the code (`graph` cannot be imported).
-Inline images: `"ContentDisposition": "INLINE"` plus `"ContentId": "<bare id>"`. The AWS example uses `logo123` for `cid:logo123`, and the Classmethod article shows SES writing `Content-ID: <iwasa>`. SES adds the angle brackets, so adding your own produces `<<id>>`. This mirrors the Graph lesson (bare `contentId`). `ContentId` length is 1..78, `FileName` is required and at most 255. Regular attachments: `"ContentDisposition": "ATTACHMENT"` (the documented default; sending it explicitly is harmless).
+- Decide the request shape before writing `validate`: (a) JSON `raw` on the normal endpoint (the owner's stated plan), or (b) `uploadType=media` with `Content-Type: message/rfc822` and the raw MIME bytes as the body (no base64url, no JSON wrapper, one copy fewer, 33 percent smaller, the 35 MiB figure applies to it). Recommendation: write (a) as decided, keep the limit constant conservative, and have the live test probe a size ladder (for example 1, 4, 6, 10, 20 and 24 MiB of attachment) that prints one line each, exactly as the Graph and SES probes did. If (a) fails below the target size, switch to (b) as a contained change inside the transport. Do not assume 35 MiB for (a).
+- In `validate`, compute the size from the actual structures: `mimeBytes = headers + sum over parts of (ceil(n/57)*78 approx)`, then the JSON size from that, and compare with named constants whose comment says which source and which live result each rests on. Until the probe has run, the constant for (a) should be a conservative guess marked as such (the Graph constants carried the same kind of note).
+- Use the 25 MB help-page figure as a documented advice in the guide, not as a library limit, because a Workspace admin can set it lower.
+- Cap attachments in `validate` so the heap use is bounded, and say in the Javadoc that a send holds several copies of the mail in memory.
 
 **Warning signs:**
-The WireMock test checks only that an `Attachments` array exists. The attachment bytes in the stub are text, so a corrupted binary would still look right.
+`validate` passes and the send answers 413 or 400; a heap spike when the sample sends the largest campaign attachment; a limit constant that cites "35 MB" without saying which endpoint.
 
-**Phase to address:** P-BODY. Test with a body that contains bytes above 0x7F and a content-ID that fits 78 characters. The owner's live test must show both a regular attachment that opens (a binary PDF) and an inline image that renders inline, as Graph's did (`LiveGraphTest.sendsOneMailWithAnInlineImage`).
+**Phase to address:** P-SEND (shape, `validate`), P-LIVE (probe ladder, correct the constants), P-DOCS (state what was measured).
 
 ---
 
-### Pitfall 7: Charset and non-ASCII text (Subject, HTML, text body)
+### Pitfall 7: Bcc is a header the server must strip, and nothing Google published says it does
 
 **What goes wrong:**
-`Content.Charset` for `Subject`, `Body.Html` and `Body.Text` defaults to **7-bit ASCII** ("Because of the constraints of the SMTP protocol, Amazon SES uses 7-bit ASCII by default. If the text includes characters outside of the ASCII range, you have to specify a character set", API_Content). A German subject with an umlaut, or an HTML body with `€`, arrives garbled when `Charset` is left out. It looks fine in a Jackson/WireMock test because the JSON itself is UTF-8.
+`messages.send` sends "to the recipients in the `To`, `Cc`, and `Bcc` headers" (discovery document description, HIGH), so Bcc recipients must be written as a `Bcc:` header in the MIME; there is no separate envelope. Whether Gmail removes that header from the copies it delivers is not stated on any page read today. It is widely believed to (as an SMTP client would), and the Sent copy keeps it. If it did not, every recipient would see the blind-copy list, which cannot be undone after a campaign. Writing a Bcc header only when there are Bcc recipients, and never writing it for a mail without, is correct but not sufficient.
+
+**Why it happens:**
+Graph and SES take Bcc as a separate JSON list; the habit of "the server handles it" is carried over without a check.
 
 **How to avoid:**
-Always write `"Charset": "UTF-8"` on the subject, the HTML part and the text part. Serialize the JSON as UTF-8 (`MAPPER.writeValueAsBytes` already does). Test with a subject and body that contain `ä`, `ß`, `€` and a character outside the BMP (a surrogate pair), and assert the `Charset` field in the received JSON.
+Make the Bcc case a required step of the live test (L1): send one mail with a Bcc recipient to two mailboxes the owner controls, open "Show original" in the Bcc mailbox and in the To mailbox, and record whether `Bcc:` appears in either. Until that is recorded, the guide and the spec must not claim Bcc privacy. If a Bcc header does appear in the delivered copy, the fallback is to send one message per Bcc recipient with that recipient in `To` (a change in the transport, not a library feature), which the owner should decide before release. Also: a recipient in both `To` and `Bcc` is delivered once; do not try to deduplicate.
 
 **Warning signs:**
-The request body in tests contains `"Subject":{"Data":"..."}` without `Charset`.
+No live evidence for Bcc in the test report; unit tests that only check the MIME has a `Bcc:` line.
 
-**Phase to address:** P-BODY. Live-test the umlaut subject (P-DOCS).
+**Phase to address:** P-LIVE (decisive), P-SEND (header written only when Bcc present), P-DOCS (claim only what was seen).
 
 ---
 
-### Pitfall 8: Display names and non-ASCII addresses in `FromEmailAddress`, `ToAddresses`, `ReplyToAddresses`
+### Pitfall 8: `From` is silently rewritten, and the impersonated user is not visible to the transport
 
 **What goes wrong:**
-SES takes each address as one string, optionally `Name <addr>`. The AWS errors page states: the address must be 7-bit ASCII; non-ASCII in the **domain** must be Punycode; Punycode/non-ASCII is **not permitted in the local part** nor in the friendly name; a Unicode friendly name "must be MIME encoded-word" (RFC 2047). Whether the v2 `Simple` content type encodes a raw UTF-8 display name for you is not documented (UNVERIFIED), so do not rely on it. The core only checks that `MailAddress.email` has one `@` and no whitespace/specials and that the display name has no line break. A name such as `Müller, Anna` or `Anna "A" Schmidt` (comma, quote) or `Dr. <X>` therefore reaches the transport. The transport must handle three cases:
-1. **Non-ASCII display name:** encode as `=?UTF-8?B?<base64>?=`. Each encoded word is at most 75 characters, so split long names into several words separated by a space, and **never split inside a UTF-8 multi-byte sequence**.
-2. **ASCII name with specials (`, ; : < > @ ( ) [ ] \ "` or leading/trailing dots):** wrap in a quoted-string and escape `\` and `"` (RFC 5322).
-3. **Non-ASCII local part:** cannot be sent. Reject in `validate` with `InvalidMailException` and a message that does not contain the address. A non-ASCII **domain** is converted with `java.net.IDN.toASCII` (IDNA2003 in the JDK; adequate for common domains; a LOW-risk gap for exotic ones).
+With domain-wide delegation the token is for one user (the `sub` claim). The request uses `userId = me`, which is that user. If the MIME `From` is another address, Gmail does not return an error: it is expected to send as the authenticated user (or as a verified send-as alias of that user). The sendAs resource says `sendAsEmail` is "the email address that appears in the From: header for mail sent using this alias" and `verificationStatus` says whether the address "has been verified for use as a send-as alias"; no page read today states what Gmail does with an unverified or foreign `From`. The Gmail help page says "If you send an email from an invalid alias, you get a bounce email" (HIGH for that sentence). So the outcomes are: sent as the primary address, bounced later, or accepted as the alias, and the API call returns 200 in every case. This is the same shape as the Graph alias problem found after 0.1.0 (Exchange rewrote the sender to the primary address, fixed in 0.3.0 by sending `from` in the body), but here nothing in the response says which happened.
+The transport also cannot compare `From` with the delegated user, because the `TokenProvider` interface exposes only `accessToken(scope)`. A consumer who builds one `Mailer` account per mailbox gets it right; one who reuses one account with varying `from` addresses gets silent rewriting. Separately, a wrong shortcut is `userId = <from address>` in the path: with delegation that fails with "Delegation denied" for any user other than `sub` (community reports, MEDIUM) and echoes the address in the error text.
+Further, Google's send-as help page says that from January 2027 Gmail will stop supporting "Send as" for third-party addresses such as `@yahoo.com` or `@outlook.com`; Workspace aliases and other Gmail addresses are unaffected (HIGH, read today). Docs that suggest a custom send-as address on a personal account will be wrong from then on.
 
-The sample's rows are the likely source of these inputs (CSV names such as `Müller, Anna`), and the failure would be a row-by-row SES `BadRequestException`/`MessageRejected` at send time.
+**Why it happens:**
+The Graph transport has a hard server-side check (403/404 for a mailbox you may not send as) that maps to `SenderRejectedException`. Gmail has none that applies here.
 
 **How to avoid:**
-One small private method that builds the address string (about 20 lines, Rule 0: no library, no extension point). Run `validate` over **From, To, Cc, Bcc and Reply-To**, because the pre-flight in the sample already runs `validate` for every row's mail. Unit-test the method against hand-checked outputs: ASCII name, name with comma, name with quote, `Müller`, a 60-character CJK name (forces two encoded words), and a non-ASCII domain. The live test should send to a display name with an umlaut and let the owner read it in the client.
+- Always use `users/me/messages/send`; never put the from-address in the path.
+- Document plainly in `docs/gmail-setup.md` and the Javadoc: one account per delegated mailbox, `defaultFrom` equal to the `sub` user or a verified alias of it, and that Gmail may rewrite a foreign `From` without an error.
+- In the sample, add a pre-flight check that the `from` address of the account equals the configured delegated user (the sample owns both values), as a pre-flight problem, not a library feature. In the library, do nothing more (Rule 0): the transport has no way to know.
+- Live test (L2): send with `From` set to a verified alias, and with `From` set to an unrelated address, and record what the recipient sees and whether a bounce arrives. Record the result in `docs/spec.md` as the Graph alias result was.
+- Do not call `sendAs.list` to check: it needs another scope (`gmail.settings.basic`) and another call; that is a feature, not a fix.
 
 **Warning signs:**
-`"FromEmailAddress": "Müller <a@example.org>"` in the WireMock assertion; no case with a comma in the name.
+A campaign whose `From` shows the wrong address in the first test mail; bounce mails from "Mail Delivery Subsystem" in the sender's mailbox; the message `Delegation denied` in a 403.
 
-**Phase to address:** P-BODY.
+**Phase to address:** P-LIVE (L2), P-CLI (pre-flight), P-DOCS.
 
 ---
 
-### Pitfall 9: Size limits counted after encoding, and the memory cost of one big JSON body
+### Pitfall 9: Error mapping copied from Graph/SES: Gmail quota errors are 403, one 403 means five things, and the message text names addresses
 
 **What goes wrong:**
-SES v2 allows **40 MB per message after base64 encoding** (service quotas page), and "Messages larger than 10 MB are subject to bandwidth throttling". The check on the raw attachment sizes is wrong in two ways:
-- The message is measured as MIME. Raw bytes grow by 4/3 for base64 plus line-wrapping overhead (76-column lines with CRLF add about 2.6%): raw x 1.368. The HTML and text bodies and headers also count. Using the raw sum (as Graph's limits do) lets about 29 MB of raw attachments pass a 40 MB check while the message is already over, or refuses valid mail when a check double-counts.
-- "40 MB" is not defined as MB or MiB. Graph's lesson was a live-confirmed binary MiB. Use the conservative reading (40,000,000 bytes) so the transport never accepts something SES refuses; the owner's live test (a message just below and just above) can relax it. Mark it as UNVERIFIED in the code comment and the spec table, as was done for Graph before the live check.
-Memory: raw file bytes (n), base64 `String` (1.33n), JSON `byte[]` (1.33n) and the hash input are all alive together. At about 29 MB of attachments the transient heap is roughly 4 x 30 MB = 120 MB or more. A campaign run in parallel by a consumer multiplies it. Whether the HTTP endpoint rejects a request body below 40 MB (`RequestEntityTooLargeException`, 413, is in Common Errors) is not documented (UNVERIFIED).
+- Google says "If you exceed a quota, you'll receive a 403: User rate limit exceeded HTTP status code response" (quota page, HIGH). The error guide lists `rateLimitExceeded` and `userRateLimitExceeded` as 403 with "use exponential backoff", `dailyLimitExceeded` as 403, and also a 429 "User-rate limit exceeded" for per-user sending limits, bandwidth and "Too many concurrent requests for user" (HIGH). A mapping that sends "403" to `AuthRequiredException`/`SenderRejectedException` as Graph does stops a whole serial campaign on the first rate limit; a mapping that sends every 403 to transient retries a missing scope or a disabled API forever. Other 403 answers are real configuration errors: the API not enabled in the project (`SERVICE_DISABLED`), insufficient scope (`insufficientPermissions` / `ACCESS_TOKEN_SCOPE_INSUFFICIENT`), `domainPolicy` ("the domain doesn't allow your app to access Gmail"), and `forbidden`.
+- The `error.message` text names things the library must not echo: community reports show "Delegation denied for `<user address>`" and "Gmail API has not been used in project `<number>` before or it is disabled. Enable it by visiting `<URL with the project number>`". The failure-message rule of this project (status, a code and a request id only, no server free text) applies, as it did for Graph (`ErrorInvalidUser` named the sender) and SES (the free text is never read).
+- A `400` is not one thing either: `failedPrecondition` ("Precondition check failed") is reported by many users when the token has no delegated user or the user has no usable mailbox (community, MEDIUM), which is a credential/mailbox problem; `invalidArgument` with a bad header or attachment is a permanent mail error. Mapping both to `InvalidMailException` tells the consumer to fix a mail that is fine.
+- `Retry-After` is not documented for Gmail; the 429 answer carries a "retry time" in its message text, not stated as a header (the error guide read today says "with a retry time" only). The library reads only a header and only whole seconds, so `retryAfter()` is empty and the sample waits its default 30 seconds.
+- A 5xx or a network error after the request was written may mean Gmail accepted the mail; a retry can deliver twice (at-least-once, as documented for Graph and SES).
 
-Other documented limits that belong in `validate` (all from AWS pages, HIGH): at most **50 recipients** (To+Cc+Bcc together), at most 500 MIME parts, `FileName` at most 255, `ContentId` 1..78, `ContentType` at most 78 characters, and SES **refuses attachments with listed extensions** (about 90, such as `.exe .js .bat .vbs .scr .msi .ps1 .lnk .com`).
+**Why it happens:**
+Graph and SES both signal throttling with 429 or 503 and have clear "mailbox" semantics; the table is copied and then fixed one live failure at a time.
 
 **How to avoid:**
-- In `validate`: estimate the request as `sum(ceil(raw/3)*4 * 78/76) + body sizes + a fixed header allowance`, compare with 40,000,000, and name the **file** and the **limit** in the message (like Graph), never an address.
-- Check the 50-recipient limit, the filename and content-ID lengths, and the unsupported-extension list in `validate`. The sample's pre-flight calls `validate` for every row, so a shared attachment named `setup.exe` fails once at pre-flight (exit 2) instead of once per recipient at send time. Recommendation: include the extension list as one small constant (case-insensitive, last extension only). Trade-off: it can go stale, and Rule 0 prefers less. The pre-flight benefit for a serial mail outweighs that, and the failure of a stale list is only SES's own `MessageRejected`. The roadmapper may drop it; if so the docs must say which error appears.
-- Build the JSON once. Do not build a `String` of the whole body before turning it into bytes.
-- Do not copy Graph's 3 MiB/4 MiB constants. SES's inline images are under the same 40 MB limit, with no special per-image cap (the `morimail-html` helper keeps its own 3 MiB per-image cap, which is independent).
+Write the table before the code and key it on the allow-listed `error.errors[0].reason`, then the Google status string (`PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `INVALID_ARGUMENT`, `UNAUTHENTICATED`) taken from the body field `error.status`, then the HTTP status class, reading only those identifier-shaped fields (pattern like the SES `ERROR_TYPE`), never `error.message`. Proposed table (every row WireMock-only until the live test; mark live status in the spec table as the Graph and SES tables do):
+
+| Answer | Mapping | Note |
+|--------|---------|------|
+| 2xx | accepted | Parse nothing that must exist (Google returns `id`, `threadId`, `labelIds`); do not fail a send because the body is odd. |
+| 401 | one retry with `freshAccessToken`, then `AuthRequiredException` | As Graph. |
+| 400 `FAILED_PRECONDITION` | `SenderRejectedException` | The delegated user has no mailbox, or no delegated user (MEDIUM). |
+| 400 other, 413 | `InvalidMailException` (permanent) | Bad header, bad attachment, too large. |
+| 403 reason `rateLimitExceeded`, `userRateLimitExceeded`, `dailyLimitExceeded`, `quotaExceeded` | `TransientMailException` | HIGH for the first two, documented. |
+| 403 any other or none, and 401 after retry | `AuthRequiredException` | Same idea as SES decision A3 (the SES rule that a 401 or 403 with no known error type means "fix credentials"). Covers scope, disabled API, `domainPolicy`. |
+| 429, 408, 5xx, I/O error, timeout | `TransientMailException` | |
+| any other 4xx, 3xx | `PermanentMailException` | Redirects are never followed. |
+
+If the sample must not hammer a daily limit (Pitfall 10), add a small strict parser for the "retry after" timestamp in the 429 text only if the live test shows the shape; that is an owner decision, since it reads server text (only a matched timestamp, never echoed).
 
 **Warning signs:**
-A test uses `3 * 1024 * 1024` or any Graph constant. No test just above and just below the limit. No test with 51 recipients.
+A test that maps 403 to one category only; a failure message containing a project number or an address (the library's `@`-scrubber in `clean()` would catch addresses but not project numbers); a campaign that stops with exit 3 on a rate limit.
 
-**Phase to address:** P-BODY.
+**Phase to address:** P-SEND (table and allow-list), P-LIVE (correct the table), P-DOCS (live-status column in the spec).
 
 ---
 
-### Pitfall 10: Sandbox, region and identity mistakes surface as send failures, not as setup errors
+### Pitfall 10: A 200 does not mean sent when a daily limit is hit, and the sample retries too briefly
 
 **What goes wrong:**
-- **Sandbox:** a new account can send only **to verified** addresses/domains (or the mailbox simulator), 200 mails per 24 hours, 1 per second (AWS "Request production access"). Every unverified recipient fails with `MessageRejected` "Email address is not verified. The following identities failed the check ...", the same text as an unverified **sender**. The sample would stop the whole campaign (if mapped to `SenderRejectedException` on the phrase "not verified") or fail one row at a time (if `PermanentMailException`). Either is correct for a different cause, and the transport cannot tell sender from recipient without parsing the identity list, which it must not echo.
-- **Region:** identity verification and sandbox status are **per region**. A wrong or silently defaulted region gives "not verified" for an identity that is verified in another region (AWS: "email address verification status is separate for each AWS Region"; production access is also per region). This is among the most common SES support problems.
-- **Typo in region:** the host name is built from it. An unknown region does not give an AWS error; it gives a DNS failure, which maps to `TransientMailException` ("no response"), and the sample retries four times per row for a configuration mistake. A region containing `/`, `#`, `@` or `.` could redirect the signed request (and the session token header) to another host.
+Google says, about per-user sending limits, that "there can be a delay of several minutes before the API begins returning 429" and "You can't assume that a 200 response means the email was successfully sent", and that exceeding daily limits "might result in these errors for multiple hours" (error guide, HIGH). The daily limits differ by account type: for personal Gmail, sending to more than 500 recipients in one mail or more than 500 emails a day can trigger "You have reached a limit for sending mail", resuming "within 1 to 24 hours" (Gmail help page, HIGH). For Google Workspace: 2,000 messages and 10,000 total recipients per day per user, 3,000 external recipients, 500 recipients per message through the Gmail API, and a block of "up to 24 hours" when exceeded (Workspace help page, HIGH; the page says limits can change without notice).
+The serial sample therefore can journal row 501 as sent although Gmail will bounce it, and a rerun "never sends twice" so the recipient is lost. When Gmail does answer 403/429, the sample's default is 30 seconds and three retries (`SendCommand`: 30 s default, 5 min cap, four attempts), which cannot outwait a daily limit, so each remaining row burns four attempts.
+The per-minute quota is a different limit: 6,000 units per user per minute and `messages.send` costs 100, so 60 sends a minute per mailbox (derived from the quota page; older blogs quote 15,000 units, which is out of date). The sample default of 20 a minute is within it.
+
+**Why it happens:**
+Graph and SES also have daily limits, but their answers are loud and immediate (SES sandbox 200 a day, a 400 `MessageRejected`).
 
 **How to avoid:**
-- Make `region` **required** in the transport options (no default), and validate it against `^[a-z]{2}(-[a-z]+)+-[0-9]+$` (or at least `[a-z0-9-]+`) when the account is built, before it is placed in a host name. Failure: `IllegalArgumentException` naming the option, not echoing a long value. A test-only `baseUrl` override (WireMock) should be package-private/undocumented, signed with the region as given, and must not appear in `docs/ses-setup.md` as a public setting.
-- Put sandbox behaviour first in `docs/ses-setup.md`: verify the sender identity **and** (while in sandbox) every recipient in the same region, request production access per region, how to read `ProductionAccessEnabled`. Say it in the error hint: a "not verified" failure means "check identity, region, and sandbox status".
-- Recommendation for the mapping: "not verified" -> `SenderRejectedException` (it stops the sample, which is right in the sandbox where one wrong recipient mostly means the setup is wrong, and also right for an unverified sender). Document that a sandbox account will stop the campaign on the first unverified recipient. Low-stakes and reversible; flag it for the owner at the live test.
+- Documentation and pre-flight: the sample warns (not fails) when the number of recipient rows exceeds 500, noting that a personal Gmail account may not send more per day, and 2,000 for Workspace; the guide states the limits with the page URLs and "can change without notice".
+- Treat a daily-limit 403/429 as the run's problem, not the row's: this repo has only three categories, so the minimal change is in the sample, not the library: after a transient failure of the last attempt, the sample already goes on to the next row; consider stopping the run after N consecutive exhausted transient rows (a small counter in `SendCommand`). Raise this with the owner as a choice; do not add a fourth exception type (Rule 0).
+- State in the guide that the journal records what the API accepted, not what was delivered, and tell the owner where to look (the Sent folder and bounce messages in the sender's mailbox).
+- Keep at-least-once semantics documented as for SES.
 
 **Warning signs:**
-`ses-setup.md` explains IAM before sandbox. The region has a default value. No test for an invalid region.
+Bounce mails in the sender's inbox after a run that reported success; many rows journalled `transient` with the same status in a row.
 
-**Phase to address:** P-ERR (message mapping), P-BODY or P-SIGN (region validation), P-DOCS (setup guide, sandbox first).
+**Phase to address:** P-CLI (pre-flight warning, stop rule), P-DOCS.
 
 ---
 
-### Pitfall 11: A retry or a 5xx after acceptance sends the mail twice
+### Pitfall 11: Domain-wide delegation set up with the wrong identifier, the wrong scope string, or not yet propagated
 
 **What goes wrong:**
-AWS states that a `SendEmail` request "might time out or return a server error after the email has already been accepted for delivery. If your application retries the request, a second email with a different message ID may be sent". SES v2 `SendEmail` has no idempotency token. The sample's retry on `TransientMailException` therefore can duplicate a mail, exactly like Graph (the architecture doc already says delivery is at-least-once). A 200 means accepted, not delivered, and SES may accept a message and then drop it (virus in an attachment, bad template content) (`MessageId` description).
+Setup failures are the most likely first experience and each gives a vague answer:
+- Admin console identifier: Google's service-account page says an error `unauthorized_client` "Client is unauthorized to retrieve access tokens using this method" occurs when the service account was authorized by its email address instead of its numeric client ID, and the console field is "Client ID". The admin docs say "Enter the Client ID for either the service account or the OAuth 2.0 client". The numeric `client_id` is in the key JSON file, and in the Cloud console under the service account's advanced settings. Using `client_email` there is the commonest slip.
+- Scope string: the Admin console field is "OAuth scopes (comma-delimited)" in the developer page and "add each scope" in the admin page, while the JWT `scope` claim is space-delimited. Pasting a comma list into the claim gives `invalid_scope` ("Scopes must be space-separated, not comma-separated"); not authorizing the exact string gives `unauthorized_client` or `access_denied`. Use the exact string `https://www.googleapis.com/auth/gmail.send` in both places; do not assume a broader authorized scope covers a narrower requested one (LOW, not stated on the pages read). The discovery document also lists `https://www.googleapis.com/auth/gmail.send.self`, which does not appear on the Gmail scopes page read today (HIGH that it is not documented there); do not use it.
+- Propagation: the developer page says "a few minutes", the admin page says "Changes can take up to 24 hours but typically happen more quickly". A failure right after setup does not prove a wrong value (same lesson as the Graph 403 right after a permission grant).
+- Edit semantics: "You can't edit the client ID" in the admin page, so a wrong ID means deleting and re-adding (it also warns that deleting makes dependent apps "immediately stop working").
+- Other setup walls: the Gmail API must be enabled in the Cloud project (403 `SERVICE_DISABLED`); a delegated `sub` that does not exist gives `invalid_grant` "Invalid email or User ID"; for organizations created on or after 3 May 2024 the policy `iam.managed.disableServiceAccountKeyCreation` is enforced by default, so creating the JSON key is refused until an organization-policy administrator lifts it (Cloud secure-by-default page, HIGH; existing keys are not affected); multi-party approval, if enabled, needs a second super administrator.
+- Omitted `sub`: a token without `sub` is a token for the service account itself, which is not a Gmail user, and Gmail answers 400 `FAILED_PRECONDITION` (community, MEDIUM).
+
+**Why it happens:**
+Two consoles (Cloud and Admin), two identifiers that look alike, two scope separators, and a delay.
 
 **How to avoid:**
-Say so in the `ses` transport Javadoc, `docs/ses-setup.md` and the spec row, in the same words used for Graph. Do not add retries inside the transport. Do not add deduplication (out of scope).
+- Make `sub` mandatory in the provider's factory (an `IllegalArgumentException`, not a runtime 400).
+- The provider's token error mapping returns a fixed hint per Google `error` value instead of Google's free text: `unauthorized_client` -> "the client ID and the exact scope must be authorized in Admin console > API controls > Domain-wide delegation; allow up to 24 hours", `invalid_scope`, `invalid_grant` (see Pitfall 12), `access_denied`, `admin_policy_enforced`, `disabled_client`. This beats quoting `error_description` (the Entra client quotes it, which let tenant IDs leak) and keeps the "no server free text" rule.
+- `docs/gmail-setup.md` as a numbered list with the real values to copy: `client_id` from the key file, the exact scope, the Admin path "Security > Access and data control > API controls > Manage Domain Wide Delegation", the waiting time, and a "no output yet? wait, then check these three things" section. Also name the key-creation org policy.
+- Sample pre-flight: parse the key file and print "client_id to authorize: NNN" (the numeric ID is not secret, but still keep it out of committed files), and check `type` is `service_account`.
 
-**Phase to address:** P-DOCS (wording) and P-ERR (Javadoc of the transient cases).
+**Warning signs:**
+`unauthorized_client` right after setup (wait first, then check the three things), `invalid_scope` (comma), `access_denied`.
+
+**Phase to address:** P-AUTH (mandatory `sub`, fixed hints), P-DOCS (the guide), P-CLI (pre-flight).
+
+---
+
+### Pitfall 12: `invalid_grant` means five different things, and a Testing-status refresh token dies after 7 days
+
+**What goes wrong:**
+For the service account, `invalid_grant` covers a nonexistent `sub` user, a bad `iat`/`exp` or clock ("Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe"), and "Invalid JWT Signature" (key deleted, disabled or expired, or the JWT wrongly encoded) (service-account page, HIGH). For the refresh-token provider, `invalid_grant` means the refresh token no longer works. Google lists the reasons (OAuth overview page, HIGH): the user revoked access; the token was unused for six months; the user changed the password and the token contains Gmail scopes; more than 100 refresh tokens exist for that account and client ID (the oldest stops working without warning); a session-control policy; and, for an external app whose consent screen is in "Testing" status, "Authorizations by a test user will expire seven days from the time of consent" (audience page, HIGH), including the refresh token. A consumer who gets a token on Monday and runs the campaign next Tuesday sees `invalid_grant` with no hint that the status is the cause. Moving the app to "In production" ends the 7-day rule; an unverified app with a sensitive scope such as `gmail.send` shows an "unverified app" warning and is capped at 100 new users (audience page, HIGH), which is fine for one owner. Tokens issued while in Testing keep their short life, so a new consent is needed after publishing (community, MEDIUM). `Internal` apps (Workspace only) are not subject to the Testing status ("Publishing status is not applicable to Internal or Personal projects", HIGH; the audience page does not state their token lifetime).
+The common refresh failure that is not a lifetime issue: a token obtained in the OAuth Playground with its default Google-owned client cannot be refreshed with the consumer's own `client_id` and `client_secret`; it must be created with "Use your own OAuth credentials" (community, MEDIUM, widely reported).
+Also, `invalid_grant` from a refresh must not be retried: a retry cannot succeed. Mapping the 400 to `TransientMailException` or to `InvalidMailException` is wrong; it is `AuthRequiredException` (re-consent), as Entra token errors are.
+
+**Why it happens:**
+One error name, many causes; the 7-day expiry is a console setting, not something visible in the token.
+
+**How to avoid:**
+- Map every 4xx from the token endpoint except 429 to `AuthRequiredException` (as `EntraClientCredentials` does), 429 and 5xx and I/O to `TransientMailException`, and put a fixed hint in the message chosen by the allow-listed `error` value, for `invalid_grant` on a refresh token naming the likely reasons in one sentence: "revoked, unused for six months, password changed, more than 100 tokens, or the consent screen is in Testing status (7 days)".
+- `docs/gmail-setup.md` for the refresh-token mode: set the consent screen to "In production" (accept the warning) or use an Internal app; create the token with the consumer's own client; keep the client ID and secret and the refresh token in environment variables; say which console page shows the status.
+- Never log or echo the token response. Do not persist a refresh token that a response returns: Google normally returns none on refresh; if one appears, ignore it (no token store, as the milestone requires).
+
+**Warning signs:**
+`invalid_grant` exactly seven days after the first successful run; a token that works in the Playground and not in the library.
+
+**Phase to address:** P-AUTH (mapping, hints), P-DOCS (setup and the 7-day warning).
+
+---
+
+### Pitfall 13: The service-account JWT: lifetime, clock, claims and signature details
+
+**What goes wrong:**
+- `exp` more than one hour after `iat` is rejected ("This value has a maximum of 1 hour after the issued time", service-account page, HIGH; the error section mentions a tolerance near 65 minutes). A hard-coded `exp = iat + 3600` is at the limit; with an `iat` taken slightly in the future (clock ahead) the token is "not in a reasonable timeframe".
+- `iat` and `exp` written as JSON numbers with fractions or as strings (a `Map<String, Object>` with `Instant` or `double`), or milliseconds instead of seconds.
+- `scope` as a comma-list (see Pitfall 11) or `aud` set to the key file's `token_uri` (older keys name `https://accounts.google.com/o/oauth2/token`). The page says `aud` "is always `https://oauth2.googleapis.com/token`" for an access token request.
+- `sub` missing (Pitfall 11).
+- The signature is RSASSA-PKCS1-v1_5 with SHA-256 (`Signature.getInstance("SHA256withRSA")`), raw bytes base64url without padding. Entra in this repository uses PS256 (PSS); copying that code gives `Invalid JWT Signature`. Header `kid` (the key file's `private_key_id`) is not required by the page but Google's own libraries send it, and it speeds up key selection (MEDIUM).
+- The token response is cached by the existing pattern (5-minute margin, single-flight). A Google `expires_in` of about 3599 seconds is fine; a client that caches for the JWT's own lifetime rather than `expires_in` reuses expired tokens.
+- A local clock that is wrong gives `invalid_grant` that looks like a credentials problem.
+
+**Why it happens:**
+The Entra assertion code is the nearest template and differs in algorithm, claims and lifetime.
+
+**How to avoid:**
+- Use `iat = now - 30 s` (tolerates a clock ahead by a few seconds) and `exp = iat + 3300` (55 minutes, inside the limit, no need to be exact). Write both as `long` epoch seconds with Jackson `ObjectNode.put(String, long)`.
+- `aud` is a constant in the code; the key file's `token_uri` is ignored (a key file is configuration, not a place to take a URL from; a test-only override of the endpoint follows the existing `authority(URI)` copy-method pattern, with the same https-or-loopback check).
+- Verify in a test with the certificate/public key round trip as for PS256, and once by hand with OpenSSL (`openssl dgst -sha256 -verify`), the cross-check habit of this repository.
+- Cache by `expires_in` of the response with the 5-minute margin; add a test with a fake clock.
+- The pre-flight or the failure hint for `Invalid JWT` says "check the system clock".
+
+**Warning signs:**
+`Invalid JWT Signature` on the first live request (wrong algorithm or wrong key), `Token must be a short-lived token` (lifetime or skew).
+
+**Phase to address:** P-AUTH.
+
+---
+
+### Pitfall 14: PEM parsing of `private_key`: literal `\n`, wrong header, wrong key type
+
+**What goes wrong:**
+The key file is JSON whose `private_key` is a PKCS#8 PEM in one string with `\n` escapes. Read through Jackson from the file, the escapes become real line feeds and the usual `replace("-----BEGIN PRIVATE KEY-----", "").replaceAll("\\s", "")` works. Failures come from the other paths:
+- The consumer supplies the key through an environment variable or a CI secret (the owner decided secrets come from environment variables in the sample) and the text arrives with literal backslash-n (two characters) because the JSON was pasted as one line, or because a tool escaped it. `\s` does not match a backslash, `Base64.getDecoder()` throws `IllegalArgumentException: Illegal base64 character 5c`, and the message does not say what is wrong.
+- Windows line endings, a trailing newline, or surrounding quotes.
+- The header says `BEGIN RSA PRIVATE KEY` (PKCS#1, from `openssl genrsa` older output), or `BEGIN ENCRYPTED PRIVATE KEY`; `KeyFactory` with `PKCS8EncodedKeySpec` throws `InvalidKeySpecException`. Google's own key files are PKCS#8, but consumers convert and mix files.
+- The file is not a service-account key at all: a `gcloud` user credentials file (`"type": "authorized_user"`), an external-account file, or a P12 (legacy Google format) is passed in, and the error appears only at the first token request.
+- An exception message that quotes the offending input leaks key material into logs.
+
+**Why it happens:**
+The happy path (file on disk, read once) works in the first test; the environment-variable and CI paths are exactly where this project's users run.
+
+**How to avoid:**
+- One parsing method that: requires `type` equal to `service_account` and non-blank `client_email`, `private_key` (and optionally `private_key_id`); removes the header and footer lines, then removes every real white-space character and every literal two-character `\n`/`\r` sequence, then Base64-decodes. Accept only the `BEGIN PRIVATE KEY` (PKCS#8) form; for `BEGIN RSA PRIVATE KEY` say "PKCS#1 not supported, convert with `openssl pkcs8 -topk8 -nocrypt`"; for an encrypted key say it is not supported.
+- Fail at provider construction (when the account is built), with an `IllegalArgumentException` that names the field and the problem and never the content, as `EntraClientCredentials` does for the PKCS12 file ("names the file and never the password"). A config mistake is not a mail error.
+- Tests with generated keys written to `@TempDir` in four forms: real newlines, literal `\n`, CRLF, no line breaks at all; plus PKCS#1 and `authorized_user` negative cases.
+
+**Warning signs:**
+`Illegal base64 character` in a stack trace; token requests failing only in the CI environment.
+
+**Phase to address:** P-AUTH.
+
+---
+
+### Pitfall 15: Token handling with the wrong contract: concurrency, the 401 retry and the unused scope argument
+
+**What goes wrong:**
+`TokenProvider.accessToken(scope)` carries a scope the Google providers may not need: the refresh-token provider cannot choose a scope (a refresh returns a token for the scopes the original consent granted; the refresh request carries none), and the service-account provider's scope is fixed by what the admin authorized. If the provider keys its cache by the scope argument and the transport passes a different constant than the one the provider was configured with, the cache is bypassed or the JWT asks for a scope that is not authorized. Other traps: two threads both refresh (a token request per mail in a concurrent consumer, hitting Google's token rate); `freshAccessToken` returns the cached rejected token because the equality check was left out; a refresh response whose `expires_in` is a string or missing is cached forever or never; a consumer-supplied refresh token whose scope was only `gmail.readonly` gets a working access token that Gmail rejects with 403 `insufficientPermissions` at send time, which looks like a Gmail problem.
+
+**Why it happens:**
+The interface was shaped by Entra, where the scope is the resource and the same string is used everywhere.
+
+**How to avoid:**
+- Copy the Entra pattern (single-flight, margin, `freshAccessToken` drops the cached token only when it equals the rejected one, `Token.toString` that shows no value) into the `google` package; do not import `entra`.
+- The provider ignores the scope argument for the refresh-token case and for the service account uses its own configured scope; document that in the Javadoc ("the scope argument is ignored"), and keep the Gmail transport passing one constant.
+- The transport sends once, retries only a 401 once with `freshAccessToken`, and never retries anything else (same as Graph).
+- Test: 50 threads, one token request (already done for Entra); a rejected token is not returned again; a 200 token response without `expires_in` is `AuthRequiredException`, not a cache entry.
+- The guide for the refresh-token mode states the scope the consumer must request when obtaining the token: `https://www.googleapis.com/auth/gmail.send`.
+
+**Warning signs:**
+A WireMock count of token requests that grows with the number of mails; a 403 `insufficientPermissions` on a mode that otherwise authenticates.
+
+**Phase to address:** P-AUTH, P-SEND (401 retry).
+
+---
+
+### Pitfall 16: Secrets in a public repository: key file, refresh token, raw MIME, and the `.gitignore` as it is
+
+**What goes wrong:**
+- `.gitignore` ignores `*.p12`, `*.pem`, `*.key`, `.env`, `account.properties` and a few named `dev-account-*.properties` files, but not `*.json`. A downloaded service-account key (`project-name-1a2b3c.json`) dropped into the repository directory is not ignored. A new dev account file for Gmail (for example `dev-account-gmail.properties`) is not listed either, because the existing entries are explicit names. This repository is public and history is permanent; the project already caught one key id before a push.
+- A test fixture that looks like a Google key file (`"type": "service_account"`, `"private_key": "-----BEGIN PRIVATE KEY-----..."`) is flagged by GitHub secret scanning and push protection; Google-partner patterns can lead to the key being reported and disabled. The throwaway PKCS12 is committed under an explicit exception, but a JSON fixture should not be: tests generate the RSA key at run time with `KeyPairGenerator` and write the JSON into `@TempDir`.
+- `MailMessage.toString()` prints addresses, bodies and attachment paths ("do not log a message as a whole" is in its Javadoc); the Gmail transport builds the raw MIME, which holds every body and every attachment in base64. Logging the request, the MIME, the JSON body, an `HttpRequest`, or an exception that carries them, leaks the content. A failed `HttpClient.send` exception does not include the body, but a WireMock request-journal dump in a test failure does; do not print it in assertion messages.
+- The refresh token is a long-lived credential (until revoked) and more dangerous than an access token; the service-account key is an organization-wide credential under domain-wide delegation ("the app has access to the data belonging to all of your users", admin page). Neither may appear in `toString`, a failure message, the journal or the dry-run output.
+- The sample's account file keys must follow the existing convention: the file names an environment variable (`secretEnv`, `...Env`), and the pre-flight adds the "names an environment variable, it does not hold the secret itself" hint when the value does not look like a name. A key file path in the account file is acceptable (a path is not the secret) but inline JSON or an inline refresh token is not.
+
+**Why it happens:**
+Habits from private projects; examples that look real are the easiest to write.
+
+**How to avoid:**
+- Add to `.gitignore` in the first Gmail phase, before any dev file exists: the dev Gmail account file name(s), `*service-account*.json`, `*-key.json`, `client_secret*.json` (the OAuth client download), and `.env` stays. Do not add a blanket `*.json` (the repository tracks `.planning/config.json`); add an `ImportRulesTest`-style or hygiene test only if the owner wants one (Rule 0).
+- No fixture contains a PEM block; tests generate keys. Examples in docs use `example.org`, `sender@example.org`, `service-account@example-project.iam.gserviceaccount.com`, zero GUIDs, a client ID of all zeros.
+- `toString()` of both providers shows no secret (as `Token.toString` in Entra shows the scope and expiry only). Add a test that the providers' and the transport's `toString` and every failure message contain neither a token, the refresh token, a key fragment, nor a body fragment.
+- Do not read free text from Google answers into messages (Pitfall 9).
+- Hygiene scan before the push: grep the tree for `BEGIN PRIVATE KEY`, `refresh_token`, `ya29.` (the prefix of Google access tokens), and `.iam.gserviceaccount.com` addresses that are not `example`.
+
+**Warning signs:**
+`git status` shows a `.json` key file as untracked and not ignored; push protection rejects the push; a failure message contains `ya29.` or a MIME boundary.
+
+**Phase to address:** P-AUTH and P-SEND (`toString` and messages), P-CLI (`.gitignore`, account file, `.env.sample`), P-DOCS (examples).
+
+---
+
+### Pitfall 17: Hand-written MIME verified only by its own author's assertions
+
+**What goes wrong:**
+All unit tests of a hand-written MIME builder are written by the person who wrote the builder, from the same understanding of the RFCs. A wrong belief (a missing CRLF before a boundary, the wrong order of alternative parts, a wrong encoded-word) is written into both the code and the assertion and passes. The JDK has no MIME parser (Jakarta Mail is not in it), so there is no free oracle in Java. The live Gmail test is the last oracle, but Gmail is tolerant and hides defects other recipients' systems expose.
+
+**Why it happens:**
+No dependency is allowed in the library, and tests are normally string comparisons.
+
+**How to avoid:**
+- Use an independent parser as a test oracle without adding a dependency: write the built MIME for a set of fixed cases into files and parse them with Python's standard `email` package with `policy=email.policy.strict` and a check of `msg.defects` and `max_line_length=998` (the Python standard library, already on the CI runners and on the dev box), a short script in the repository that the Java tests do not depend on (so `mvn verify` still passes offline and without Python). It asserts: the part tree, the decoded subject and display names, the decoded file names, the attachment bytes equal to the input, `Content-ID` brackets, no defects. Run it once per phase and in the phase verification; the repository's habit of cross-checking with OpenSSL and curl is the precedent.
+- Alternative: ask the owner to approve a test-scope parser dependency (Angus Mail) for the library's tests only. Rule 0 says ask before adding any dependency and it never reaches the jar; this is simpler but is a decision for the owner. Recommend the Python script first (no decision needed), and offer the dependency as an option.
+- Make the boundary, `Date` and any other nondeterministic value injectable (a `Supplier<String>` and a `Clock`), so golden `.eml` fixtures with `example.org` addresses can be committed and compared byte for byte.
+
+**Warning signs:**
+All MIME tests are `assertThat(mime).contains("...")`; no test parses the output back.
+
+**Phase to address:** P-MIME (oracle script and golden fixtures), P-LIVE (final check).
 
 ---
 
 ## Moderate Pitfalls
 
-### Pitfall 12: Clock skew reads as a credentials problem
+### Pitfall 18: `Date`, `Message-ID`, `MIME-Version`, locale
 
 **What goes wrong:**
-A host clock that is minutes off gives `403` with messages like "Signature expired" or "Signature not yet current" (IAM troubleshooting page). By type it is an auth error (`InvalidSignatureException`-style, or `RequestExpired`), and the user then rotates keys for nothing. The tolerance is documented as 15 minutes for S3 SigV4; for SES it is not stated in the pages found (UNVERIFIED, so do not hard-code a number in messages).
+`Date` and `From` are the two mandatory origination fields of RFC 5322; `MIME-Version: 1.0` is required for any MIME message. Google's pages read today do not say whether Gmail adds a missing `Date` or `Message-ID`, or rewrites a supplied one (community reports say Gmail adds a missing `Message-ID` and may replace a malformed one, keeping the original in `X-Google-Original-Message-ID`; MEDIUM-LOW, no authoritative page found). A `Date` built with `DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z")` and the default locale writes "Do., 04 Dez." on a German machine, which is invalid.
 
-**Prevention:**
-Map by type to `AuthRequiredException` (see Pitfall 1). Put one line in the message hint (library side, not the AWS text): "check the credentials, the region and the system clock". Add a troubleshooting entry in `ses-setup.md`. Do not try to read the `Date` response header and correct the clock (Rule 0).
+**How to avoid:**
+Write `MIME-Version: 1.0` and `Date` yourself with `DateTimeFormatter.RFC_1123_DATE_TIME` (fixed English names, locale independent) from an injectable `Clock`; do not write `Message-ID` (Gmail assigns one; a self-made one adds nothing the library uses, and a bad one may be replaced). Record in the live test (L5) which `Message-ID` and `Date` the received message carries. Test the `Date` header under `Locale.setDefault(Locale.GERMANY)`.
 
-**Phase:** P-ERR, P-DOCS.
+**Phase to address:** P-MIME, P-LIVE (L5).
 
-### Pitfall 13: Sending the HTML only because Graph did
-
-**What goes wrong:**
-On Graph the transport sends HTML only when both bodies are given (spec §6.1, "HTML only, log once at INFO"). The SES v2 request body has **both** `Body.Html` and `Body.Text` in `Simple` content (request syntax), so SES sends `multipart/alternative`. Copying Graph's rule drops the text part with no error.
-
-**Prevention:**
-Send both when both exist. Include a test with both, and one with HTML only. Drop the "log once" INFO message for SES. Mention in the spec update that the two transports differ.
-
-**Phase:** P-BODY.
-
-### Pitfall 14: Error type and message casing/shape variation in the body
+### Pitfall 19: Attachment file names, `name=` and Content-Type parameters
 
 **What goes wrong:**
-restJson1 bodies use `message` (some services `Message`). The error type can be missing from the header and appear as `__type` or `code`. An error that is generated by the AWS front door before SES (bad signature, missing token) can have a different shape than a service error. A mapper that reads one field and throws a `NullPointerException` or `JsonProcessingException` turns an auth error into a stack trace.
+A non-ASCII file name written as a raw UTF-8 `filename="Rechnung ü.pdf"` shows garbage in some clients; written as an RFC 2047 encoded-word (`filename="=?UTF-8?B?...?="`), it is not conformant (RFC 2047 does not apply to parameters) yet is decoded by most clients and is what several libraries emit; RFC 2231 `filename*=UTF-8''...` is the correct form and is read by Gmail and current Outlook, but long values need continuations (`filename*0*=`, `filename*1*=`) and the percent-encoded form of a 255-character non-ASCII name exceeds 998 characters. Some clients read only the `name` parameter of `Content-Type`, so a name must appear in both places.
 
-**Prevention:**
-Same defensive reading as Graph: catch `IOException | RuntimeException` around the parse, leave fields empty, fall back to the status class (401/403 -> `AuthRequiredException`). Test: empty body with 403, HTML body with 502, JSON array, header only.
+**How to avoid:**
+Write the same encoded value once in `Content-Disposition: ...; filename*=` and in `Content-Type: ...; name*=` from one helper; use plain quoted ASCII for a conservative ASCII name; in `validate` reject a name whose encoded form exceeds about 900 characters (no continuation code; Rule 0). Live check (L6): attach `Ärger & Übung (1).pdf` and an emoji name and view them in Gmail web and one desktop client.
 
-**Phase:** P-ERR.
+**Phase to address:** P-MIME, P-LIVE.
 
-### Pitfall 15: HTTP/2 and `host`
-
-**What goes wrong:**
-Over TLS the JDK `HttpClient` may negotiate HTTP/2 (ALPN). AWS documents the signed header for HTTP/2 as `:authority` rather than `host`; whether SES's endpoint accepts a canonical `host` over h2 was not verified (LOW, probably fine because the SDKs do it). The failure would appear only in the live test.
-
-**Prevention:**
-Recommendation: build the SES `HttpClient` with `version(HttpClient.Version.HTTP_1_1)`. It is one line, makes the signed `host` header match the wire exactly, and costs nothing for single-mail POSTs. (The existing note "no need to force HTTP/1.1" was about WireMock; it does not cover real AWS.) If the owner prefers the default, the live test is the check.
-
-**Phase:** P-SIGN (one line), confirmed in P-DOCS.
-
-### Pitfall 16: Public-repo hygiene with AWS-looking strings
+### Pitfall 20: Blocked attachment types and other content Gmail refuses
 
 **What goes wrong:**
-Secret scanners flag `AKIA` plus 16 characters. The documented AWS example `AKIAIOSFODNN7EXAMPLE` is normally allow-listed (from general knowledge, UNVERIFIED for this repo's scanners). Real account IDs, real identity ARNs and real region/host combos in fixtures break the "no real addresses/hosts" rule.
+Gmail does not allow attaching a list of types (including `.exe`, `.bat`, `.js`, `.jar`, `.msi`, `.scr`, `.vbs`, `.iso`, `.dll`), also inside archives such as `.zip` and password-protected archives with content, and "often updates" the list (Gmail help page, HIGH, read today). The sample's campaign has shared attachments, so one blocked file fails every row. The error for the API path is not documented; community evidence for a related import call says `400 Invalid attachment` (LOW). The page also says "Sometimes messages are blocked when you don't include any attachments" when content or links look harmful.
 
-**Prevention:**
-Use `AKIDEXAMPLE` (the signing test suite's ID) or `AKIAIOSFODNN7EXAMPLE`, the documented example secret, `123456789012` for account IDs, `example.com`/`example.org` identities. The sample's campaign and `account.properties` examples reference **environment variable names**, never values. The owner's real keys appear only in the owner's environment for `LiveSesTest`.
+**How to avoid:**
+`validate` rejects an attachment whose extension is on the published list (a static `Set<String>` with the read date, as SES has its 90-entry type list and `docs/architecture.md` records the count and date); say in the doc that the list changes and that a mail Gmail refuses for another reason is a permanent error. Do not try to look inside archives. The live test (L7) sends a harmless file named `test.js` and records the answer.
 
-**Phase:** All; checked in the P-DOCS hygiene scan.
+**Phase to address:** P-SEND (`validate`), P-DOCS.
 
-### Pitfall 17: Sample CLI reading secrets from the environment
+### Pitfall 21: Recipient counts and duplicate counting
 
 **What goes wrong:**
-`account.properties` names an environment variable for each secret (decided at milestone start). A missing variable, an empty one or a name typo produces a generic failure at the first send, or worse prints the value in `--help`/dry-run output. Existing Graph code has a `secretEnv` hint pattern; SES needs three (access key ID, secret, optional session token).
+The API limit is 500 recipients per message (Workspace page and quota page; every To, Cc and Bcc address counts, as for SES at 50). A longer list is accepted by the library and rejected later.
 
-**Prevention:**
-Resolve the variables at account build and fail pre-flight (exit 2) with the variable **name**. Dry-run must not print credentials. Optional token: absent or blank both mean "none". Reuse the existing `secretEnv` wording rather than inventing a second style.
+**How to avoid:**
+Check `to + cc + bcc <= 500` in `validate` and say in the Javadoc that the count includes Bcc. The daily recipient limits are per account type (Pitfall 10) and not checked by the library.
 
-**Phase:** P-CLI.
+**Phase to address:** P-SEND.
+
+### Pitfall 22: Registration and architecture rules that fail the build late
+
+**What goes wrong:**
+The new transport is not added to the explicit built-in list in `BuiltInTransports` (so `transport=gmail` is "unknown id" with the list of available ids) or is added twice (duplicate id fails the registry); `ImportRulesTest` has a fixed list of packages (`graph`, `entra`, `ses`) and does not know `gmail` and `google`, so a `gmail` import of `google` types, or the reverse, is not caught; the `google` package must not import `gmail` and vice versa (the transport takes an opaque `TokenProvider`); lines shared with other packages (`Retry-After` parsing, the https-or-loopback `baseUrl` check, `clean()`, the PKCS12/PEM and Base64 helpers) are written again on purpose, which makes a third and fourth copy of `clean()` that must be kept equal by tests, not by hope. The options map is opaque to the core: unknown keys, a `baseUrl` that is not https-or-loopback, and a missing `TokenProvider` must be `IllegalArgumentException`s when the account is built (the existing contract), not failures at the first send.
+
+**How to avoid:**
+Extend `ImportRulesTest` in the same commit that creates the packages (add `gmail` to the built-in packages and `gmail`, `google` to the separate set). Register the transport and add the registry test for the id. Copy `clean()` and `retryAfter()` with their tests, and add a test that pins the copies to the same behaviour on the same inputs, as the project did for the `cid:` pattern. Reuse the SES option-validation style for `baseUrl`, and make the Google token endpoint and the Gmail base URL overridable only through a test-visible copy method or option.
+
+**Phase to address:** P-SEND, P-AUTH.
+
+### Pitfall 23: Request details with the JDK client
+
+**What goes wrong:**
+A request body of tens of megabytes sent with `BodyPublishers.ofString` re-encodes and copies it; the fixed 30-second request timeout (the project constant) cuts a slow upload and the retry may deliver twice (the SES notes compute the needed bandwidth: about 11 Mbit/s for 40 MB in 30 s); the content type must be `application/json; charset=UTF-8` or `application/json` and the `Authorization` header must be `Bearer` plus the token checked to be header safe (the Entra client has `isHeaderSafe`; Graph's `requireToken` duplicates it). A response is parsed with a strict model and a new field makes the send "fail" after Gmail accepted the mail.
+
+**How to avoid:**
+Build the JSON body to a `byte[]` once and use `ofByteArray`. Keep the 30 s timeout and note the slow-line effect in the architecture notes as for SES. Check the token for header safety before use. Read nothing from a 2xx response except what is needed (nothing).
+
+**Phase to address:** P-SEND.
+
+### Pitfall 24: Treating the token endpoint answers like Entra's
+
+**What goes wrong:**
+Google answers token errors as a 400 or 401 JSON with `error` and `error_description`; the Entra client puts a cleaned `error_description` in the exception message. The service-account page quotes descriptions such as "Invalid email or User ID" that do not echo the address, but no page promises that no description ever names a user, a project or a client, so the rule "no server free text in messages" holds here too.
+
+**How to avoid:**
+Use the fixed-hint mapping of Pitfalls 11 and 12; never quote `error_description`. This also keeps the token errors under the same rule as the send errors.
+
+**Phase to address:** P-AUTH.
 
 ---
 
 ## Minor Pitfalls
 
-### Pitfall 18: `NotFoundException` hint and unused request fields
-Do not send `ConfigurationSetName`, `FromEmailAddressIdentityArn`, `ListManagementOptions`, `EmailTags` or `Headers` (not asked for; each adds a way to fail, such as a missing configuration set, which gives 404 `NotFoundException`). Keep the body to `FromEmailAddress`, `Destination`, `ReplyToAddresses`, `Content.Simple`.
+### Pitfall 25: Smaller MIME and request details
+- Text parts need `Content-Type: text/plain; charset=UTF-8` and `text/html; charset=UTF-8` and `Content-Transfer-Encoding: base64`; a missing charset makes clients guess.
+- Do not set `Bcc` when empty, `Reply-To` when null, or `Cc` when empty.
+- The subject may be a very long line; apply the Pitfall 2 rule.
+- A recipient display name is optional; a bare address needs no brackets.
+- `Content-Length` is not written in the MIME.
+- Gmail accepts a message with a missing `Content-Type` and renders garbled text (community), so a test must assert the headers, not rely on Gmail's tolerance.
+- Boundary text must be quoted in the header and contain no characters that need quoting inside the parameter value other than the hyphen; keep it under 70 characters.
 
-### Pitfall 19: Jackson `byte[]` vs manual base64
-If a `byte[]` goes through Jackson it is also standard base64 without line feeds, but it hides a copy. Whichever way is chosen, assert the exact base64 text in a test for a small known byte array.
+**Phase to address:** P-MIME.
 
-### Pitfall 20: Sandbox 1-per-second vs sample rate
-The sample's default of 20 mails/minute is fine. A consumer who raises the rate in the sandbox gets `Maximum sending rate exceeded`. Cover it in the docs, not in code.
+### Pitfall 26: Sample CLI integration details
+- `transport=gmail` must be an exact, case-sensitive value (as for `ses`); the account file for Gmail has its own keys (key file path, delegated user, or client ID, secret env, refresh token env); mixing the two modes in one file is a pre-flight problem listing both options (the Graph file has the same rule for certificate and secret).
+- The sample's dry run does not call the transport's limits for SES; decide for Gmail whether the dry run builds the MIME (it should not write bodies to disk beyond what exists today).
+- Retry waits for a Gmail 403/429 (Pitfall 10), and the pre-flight warning about more than 500 rows.
+- Example account files and `.env.sample` entries use placeholders only; a new dev account file name must be in `.gitignore` before it exists.
 
-### Pitfall 21: `ThrottlingException` text for retry wait
-Do not parse numbers out of AWS messages to guess a wait. Use `Retry-After` seconds if present, else none.
+**Phase to address:** P-CLI.
+
+### Pitfall 27: Docs that state what was not seen
+- The spec's error table and the architecture notes carry a live-status column (done for Graph and SES). Gmail rows nobody has seen must say "WireMock only".
+- State the Google page, the read date and the version of each fact, as `docs/architecture.md` does under "Differences from the AWS documentation".
+- Do not state the 35 MB figure without naming the upload endpoint (Pitfall 6), or the Bcc behavior without the live result (Pitfall 7).
+
+**Phase to address:** P-DOCS.
 
 ---
 
@@ -342,146 +538,170 @@ Do not parse numbers out of AWS messages to guess a wait. Use `Retry-After` seco
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Map by status class only (copy of Graph table) | One rule, small code | Throttles fail rows; credential errors become `SenderRejectedException`; wrong advice to consumers | Never for SES. Fallback after the error-type table only |
-| Copy `clean()`/`Retry-After` into `ses` without a pinned-equality test | Less test code | Three copies drift (the address scrub already had a review fix, WR-01) | Only with a test that pins the `ses` copy to the `graph` copy, the same pattern as the `cid:` regexes |
-| Skip the extension blocklist | Less code, no stale list | One `MessageRejected` per recipient at send time instead of one pre-flight failure | Acceptable if documented; recommended to include |
-| Skip display-name encoding ("send UTF-8 and see") | 20 fewer lines | Garbled or rejected names for any non-ASCII sender/recipient | Never |
-| One hard-coded 40,000,000 limit | Simple | Slightly too strict if SES counts MiB | Acceptable until the live test; label UNVERIFIED |
-| Public `baseUrl` option for WireMock | Easy test setup | A documented setting that sends credentials to any host, over `http` | Package-private/test-only; never in `ses-setup.md` |
-| Unit tests that only assert "header starts with AWS4-HMAC-SHA256" | Quick | Signature bugs reach the owner's live test | Never |
+| Write text and HTML parts as 8bit | Readable MIME in a debugger | Bare LF and over-long template lines are illegal; Gmail's tolerance hides it | Never; use base64 for every body |
+| Copy `fromEmailAddress` from SES unchanged | Saves an hour | Words joined by a space, no folding, lines over 76 | Never; copy and change the join to CRLF SP |
+| One shared `MimeBuilder` in the core for SES, Graph and Gmail | One implementation | Breaks the rule that the core imports only the JDK and the transport packages stay apart | Never; a copy per transport, as for `clean()` |
+| Quote `error_description` from Google in the message | Easier debugging | Addresses and project numbers leak into logs, the journal and the stop line | Never; fixed hints per `error` value |
+| Treat every 403 as auth-required (as Graph) | One `if` | A rate limit stops a campaign | Never; key on reason |
+| Treat every 403 as transient | Never stops | Missing scope or disabled API retried forever | Never |
+| Size limit set to "35 MB" | Matches the number in the docs | Wrong for the JSON endpoint, 413 on the first big mail | Only with the probe result recorded |
+| Verify MIME by string `contains` assertions | Fast tests | Self-confirming errors | Only together with an independent parse |
+| Commit a JSON key-file fixture "with a fake key" | Simple tests | Secret scanning blocks the push, tools may report it | Never; generate in `@TempDir` |
+| Set `Message-ID` yourself | Looks complete | Gmail may replace it; nothing uses it | Not in this milestone |
+| Support PKCS#1 and encrypted keys "to be nice" | Fewer user errors | More code and tests (Rule 0) | Only the clear error message |
 
 ## Integration Gotchas
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| SES v2 endpoint | Signing service `email` (host prefix) | Credential scope service is `ses`; host is `email.<region>.amazonaws.com`; path `POST /v2/email/outbound-emails` |
-| SigV4 + JDK `HttpClient` | Setting `Host` manually (throws) or signing `host` without the port | Derive `host` (plus `:port` when present) from the URI; do not set `Host`; sign only `content-type`, `host`, `x-amz-date`, `x-amz-security-token` |
-| SigV4 date | `YYYY`, `hh`, local zone or locale | `yyyyMMdd'T'HHmmss'Z'`, UTC, `Locale.ROOT`, scope date equals the date part |
-| SES Attachments | Omitting `ContentTransferEncoding`; using MIME/URL base64; adding `<>` to `ContentId` | `BASE64` always; `Base64.getEncoder()`; bare content ID |
-| SES content | No `Charset` | `"Charset":"UTF-8"` on Subject, Html and Text |
-| SES addresses | Raw UTF-8 display name, non-ASCII local part | RFC 2047 encoded-word, quoted-string for specials, `IDN.toASCII` for the domain, reject non-ASCII local part in `validate` |
-| SES errors | Reading only the status or only the body | Header `x-amzn-ErrorType` first, then `__type`, then `code`; sanitize `:` and `#`; map by type then by status |
-| SES sandbox | Treating "not verified" as a bug in the library | Region, identity, sandbox in the setup guide; mapped message points to them |
-| WireMock | Believing a green test means a valid signature | Known-answer vectors, curl oracle, `Host`/`SignedHeaders` assertions, then the owner's live test |
+| Gmail `messages.send` | `userId` = the from address; standard base64 in `raw`; `byte[]` through Jackson | `me`; `Base64.getUrlEncoder()` on the MIME bytes into a `String` field |
+| Gmail errors | Read `error.message`; 403 as one category | Allow-listed `reason` and `status` only; reason-based 403 table |
+| Gmail upload vs JSON | Assume 35 MB for the JSON path | 35 MiB (36,700,160) is the upload endpoint; probe the JSON path live |
+| Gmail quotas | Think of 429 only | 403 `userRateLimitExceeded` and `rateLimitExceeded`, 429 for sending limits; 60 sends per minute per mailbox |
+| Gmail daily limits | Trust a 200 | Journal records acceptance; warn on 500 rows (personal) or 2,000 (Workspace); look at bounces |
+| Token endpoint (service account) | `aud` from the key file, `exp` = `iat` + 3600, PS256 as for Entra | Constant `aud`, `iat` minus 30 s, `exp` = `iat` + 3300, RS256 (`SHA256withRSA`) |
+| Token endpoint (refresh) | Retry `invalid_grant`; ignore the Testing 7 days | `AuthRequiredException` with a fixed hint naming the causes |
+| Admin console delegation | Authorize the service account email; comma list into the JWT | Numeric `client_id`; space-delimited in the JWT; exact scope; wait up to 24 h |
+| Key file | Assume the file; take `token_uri`; accept any `type` | Check `type`, parse PKCS#8 with literal `\n` tolerated, ignore `token_uri` |
+| Sample | Journal a 200 as delivered; Graph pre-flight copied | Pre-flight with Gmail rules and warnings; document what the journal means |
 
 ## Performance Traps
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Several full copies of a big attachment (bytes, base64 string, JSON bytes) | Heap spikes, `OutOfMemoryError` in a parallel consumer | Build the JSON once, hash that array, limit attachments in `validate` | Around 25-30 MB of attachments, earlier with parallel sends |
-| Serial mail of large messages | SES bandwidth throttling above 10 MB per message | Docs note; no code | Messages over 10 MB at a high rate |
-| Re-deriving the signing key per call | Negligible (four HMACs) | None needed; a cache adds a date-boundary bug | Never at this scale |
-| Sample retry with default wait on a daily-quota error | Four attempts per row, minutes lost | See Pitfall 2 | Any campaign larger than the daily quota |
+| Four copies of the mail in memory (file bytes, MIME, base64url, JSON) | Heap spikes, `OutOfMemoryError` in a concurrent consumer | Cap sizes in `validate`; build the JSON as one `byte[]`; document | A few concurrent 10 MiB sends on a small heap |
+| 30 s request timeout on a slow upload | Transient failures that may already have delivered | Keep, document the bandwidth needed | Above about 2 MB per second needed (e.g. 20 MiB at 5 Mbit/s) |
+| Token request per mail | Token endpoint 429 or slow sends | Cache with margin, single-flight | Any concurrent consumer without the cache |
+| Per-user send quota | 403 `userRateLimitExceeded` | Sample default 20 a minute is under 60; consumers pace themselves | More than 60 sends a minute for one mailbox |
+| Daily send cap | Bounces after "success" | Pre-flight warning, doc | 500 mails a day (personal), 2,000 (Workspace) |
 
 ## Security Mistakes
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| Echoing SES error text | Leaks addresses (unverified-identity list), IAM ARNs and account IDs, canonical request | Status + cleaned type + request-id only; classify on text but never echo it |
-| JDK header exceptions quoting a bad token or key | Session token in a stack trace | Validate credential strings at build (no whitespace/control/non-ASCII) and throw with the option name only |
-| Region or `baseUrl` interpolated unvalidated into the host | Credentials (token header) and mail sent to another host | Region regex; no public `baseUrl`; redirects never followed (already the default) |
-| Logging the `Authorization` header, canonical request or request body | Key ID, signature and recipient data in logs | Log nothing of the request; recipients only at DEBUG as per the project rule |
-| Plain `http` `baseUrl` outside tests | Mail content and token header in clear text | Test-only override; docs show only region |
-| Real keys, ARNs or identities in fixtures or docs | Permanent in public git history | Example values only; env var names, never values |
-| Echoing the access key ID in `AuthRequiredException` | Key ID leak (semi-secret) | Message names the option, not the value |
+| Service-account key in the repo or an unignored `*.json` | Organization-wide mailbox access under delegation | `.gitignore` patterns before any dev file; generated test keys; hygiene grep |
+| Delegation with wider scopes than needed | A leaked key reads all mail | Use only `gmail.send`; never `mail.google.com`; docs say so |
+| Refresh token or secret in `toString`, message, journal, dry run | Long-lived credential leak | Redacted `toString`; tests that scan messages |
+| Raw MIME or JSON body logged | Mail content, addresses, attachments leak | No logging of bodies; no request dumps in test messages |
+| Header injection through name, subject, file name, content type | Forged headers, wrong recipients | One header writer, validate token characters, B-encode or percent-encode everything else |
+| Taking `token_uri` from the key file | Assertion sent to an arbitrary host | Constant endpoint |
+| Echoing Google free text | Address and project number in logs and journal | Allow-listed fields and fixed hints |
+| Bcc list visible in delivered mail | Irreversible privacy leak | Live check of the delivered copy (L1) before release |
+| Sending from a key without a delegated user restriction | Any mailbox in the domain can be impersonated by whoever holds the key | Doc: one purpose-made service account; review the authorized scopes; the admin page recommends a regular review |
 
 ## UX Pitfalls
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| `ses-setup.md` starts with IAM | The reader hits "not verified" for hours | Order: region, verify sender, sandbox and recipients, production access, then IAM policy |
-| Minimal IAM policy too wide or too narrow | `AccessDenied` or over-grant | `ses:SendEmail` on the identity ARN (and the configuration set ARN only if used, which it is not); mention the region in the ARN |
-| Error says "SES failed" with no pointer | Owner cannot tell region, sandbox, signature or IAM apart | Exception message carries the type name; docs table lists each type and what to check |
-| Campaign stops on one unverified recipient in sandbox | Surprise exit 3 | Say so in the docs and in `send --help` for `transport=ses` |
-| Daily quota error retried for minutes | Looks hung | Pitfall 2 |
+| Failure says only `invalid_grant` | Owner cannot tell clock, user, key or expiry | Fixed hint per cause list in the message |
+| Setup guide lists Admin steps without the numeric ID source | Wrong identifier, hours lost | Name `client_id` in the key file and the Cloud console field |
+| Guide hides the waiting time | Owner changes correct settings | State "minutes, up to 24 hours" and what to check meanwhile |
+| Testing-status token | Campaign fails after a week | Guide step "publish the consent screen" with the 7-day reason |
+| Sample prints success for rows that bounce later | Lost recipients | Documented meaning of "sent", the 500/2,000 warning |
+| From mismatch gives no error | Mails go out under the wrong address | Pre-flight check of `from` against the delegated user; live-checked statement |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Signer:** has a published known-answer test (`get-vanilla`) and a POST-with-body, session-token case with expected values that were produced by an independent tool (curl `--aws-sigv4`), not by the code under test.
-- [ ] **Signer:** a WireMock test shows that the signed `host` equals the received `Host` (with `:port`), that `SignedHeaders` lists only headers that were actually sent, and that `x-amz-security-token` is present and signed with a token and absent without one (blank string included).
-- [ ] **Body:** `Charset: UTF-8` on all three text parts; `ContentTransferEncoding: BASE64` on every attachment; inline images have `ContentDisposition: INLINE` and a bare `ContentId`; both HTML and text sent when both exist.
-- [ ] **Addresses:** tests for display names with non-ASCII, comma, quote, long CJK (two encoded words), non-ASCII domain, non-ASCII local part (rejected, address not in message).
-- [ ] **Limits:** tests just below/above 40,000,000 counted after base64+MIME, 50 vs 51 recipients, filename 255/256, content ID 78/79, an `.exe` attachment.
-- [ ] **Errors:** one WireMock stub per row of the mapping table, including `400 ThrottlingException`, `403 SignatureDoesNotMatch`, `403 ExpiredTokenException`, `403 AccessDeniedException`, `400 MessageRejected` (unverified identity), `404 NotFoundException`, `429 TooManyRequestsException` with and without `Retry-After`, a header value with the `:http://...` suffix, a body with `__type` using `#`, an empty 403 body, an HTML 502.
-- [ ] **Leaks:** a stub body containing an address, an ARN with a zero-style account ID and a canonical-request look-alike produces a message containing none of them.
-- [ ] **Imports:** `ImportRulesTest` covers `ses`; a test pins `ses.clean` and the `Retry-After` reader to the `graph` copies.
-- [ ] **Region:** required, validated, no default; invalid value test.
-- [ ] **Sample:** `transport=ses` campaign runs end to end against WireMock including a transient retry and a stop on `SenderRejectedException`/`AuthRequiredException`; missing env var fails pre-flight naming the variable.
-- [ ] **Docs:** sandbox first; region per identity; IAM minimal policy with `123456789012`; at-least-once note; clock-skew note; spec table with a "live status" column all marked "WireMock only" until the owner's run.
-- [ ] **Live test:** `LiveSesTest` tagged `live` covers a regular PDF, an inline image, an umlaut subject and display name, and one deliberate failure (unverified recipient in sandbox) so the owner can correct the table.
-- [ ] **Offline build:** `mvn verify` passes under `unshare --net` with no AWS access.
+- [ ] **MIME builder:** Often missing CRLF after the last base64 line before a boundary - verify by parsing the output with Python `email` (strict) and comparing attachment bytes for sizes 0, 1, 2, 3, 56, 57, 58.
+- [ ] **MIME builder:** Often missing the `multipart/related` level for inline images - verify with the 16-case tree test and in Gmail and one desktop client.
+- [ ] **Encoded headers:** Often missing folding and the 998-character cap - verify no line over 998 and no encoded-word line over 76 with 500 recipients and a 200-character umlaut name.
+- [ ] **`raw` encoding:** Often standard base64 or Jackson `byte[]` - verify the test decodes with `getUrlDecoder` and the payload has no `+`, `/` or line break.
+- [ ] **`validate`:** Often counts one encoding - verify the limit math with MIME line breaks and JSON wrapper, and that every constant names its source.
+- [ ] **Bcc:** Often only a unit test - verify "Show original" in the Bcc and To mailboxes during the live test.
+- [ ] **From:** Often untested - verify alias and foreign `From` live and record the result.
+- [ ] **Error table:** Often copied from Graph - verify 403 quota, 403 scope and 400 failed-precondition rows exist, and that no message contains server free text.
+- [ ] **Token providers:** Often only the happy path - verify `invalid_grant`, `unauthorized_client`, 5xx, 429, no `expires_in`, clock, `toString`.
+- [ ] **PEM parsing:** Often only real newlines - verify literal `\n`, CRLF, PKCS#1, `authorized_user`.
+- [ ] **Secrets:** Often `.gitignore` forgotten - verify the new dev account file name and `*service-account*.json` are ignored before the first file exists.
+- [ ] **Registration:** Often forgotten - verify `BuiltInTransports`, the registry test, `ImportRulesTest` with the new packages, README and spec mention.
+- [ ] **Sample:** Often counts a 200 as delivered - verify the guide and the help text say what "sent" means and the pre-flight warns above 500 rows.
+- [ ] **Docs:** Often missing the delay, the 7-day rule and the numeric ID - verify the guide was followed from an empty Google Cloud project by the owner, as the SES guide was.
 
 ## Recovery Strategies
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Wrong signing service or host/port in signature | LOW | Fix signer, add the missing known-answer/wire test, re-run live test |
-| Throttle mapped to permanent | LOW | Add code to the table, update spec row, patch release |
-| Error text leak found after release | MEDIUM | Patch release that drops the text; history cannot be rewritten (public repo), so only the code can be fixed. Rotate any exposed identity |
-| Attachment corrupt (encoding missing) | LOW | Set `BASE64`, add the binary-content test |
-| Non-ASCII mangling (no Charset or no encoded-word) | LOW | Add Charset/encoder and tests; mails already sent cannot be fixed |
-| Duplicate mails after transient | HIGH (outside control) | Documented at-least-once; the consumer deduplicates; journal in the sample reduces the window |
-| 40 MB limit too strict or too loose | LOW | Adjust the constant after the live test; spec note |
+| Wrong `raw` encoding | LOW | One-line change; the live test or a WireMock decode test catches it |
+| Size constants wrong for the JSON path | MEDIUM | Switch to `uploadType=media` with `message/rfc822` inside the transport; keep `validate` as the single place for numbers |
+| Bcc visible in delivered mail | HIGH | Do not release; send one mail per Bcc recipient in the transport; owner decision |
+| `From` rewriting surprises consumers | LOW | Document and add the pre-flight check; no code path in the library can know |
+| Error table wrong | LOW | One table in one method; correct from the live results as for Graph and SES |
+| Key or token committed | HIGH | Revoke at Google first (delete the key, revoke the token), then rewrite history; the repository is public, so assume exposure |
+| Base64 text parts hurt deliverability | MEDIUM | Add a quoted-printable path for text parts in a later milestone |
+| Delegation setup wrong | LOW | Delete and re-add the client ID with the exact scope; wait; retry |
+| Refresh token expired (Testing) | LOW | Publish the consent screen, obtain a new token with the own client |
 
 ## Pitfall-to-Phase Mapping
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| 1 Graph table copied | P-ERR | One stub per table row; status-vs-type conflict stubs pass |
-| 2 Throttle kinds and no `Retry-After` | P-ERR, P-DOCS | Daily and rate stubs; docs list sandbox limits |
-| 3 Error text leaks | P-ERR | Leak stub test; `ImportRulesTest`; pinned `clean` copy |
-| 4 Signature valid in WireMock only | P-SIGN | Known-answer vectors, curl oracle values, wire assertion; owner live test |
-| 5 Session token and credential strings | P-SIGN, P-CLI | Token/no-token/blank/newline tests |
-| 6 `ContentTransferEncoding` and inline IDs | P-BODY | JSON assertion with binary content; owner sees inline image and opens PDF |
-| 7 Charset | P-BODY | Umlaut/surrogate test; owner reads umlaut subject |
-| 8 Display name and address encoding | P-BODY | Hand-checked encoder cases; non-ASCII local part rejected |
-| 9 Size/limits after encoding | P-BODY | Boundary tests; owner live test near the limit (optional, cost-free) |
-| 10 Sandbox, region, identity | P-ERR, P-BODY (region), P-DOCS | Region validation test; guide order; live "unverified recipient" case |
-| 11 Duplicates on retry | P-DOCS, P-ERR | Javadoc and spec wording match Graph's |
-| 12 Clock skew | P-ERR, P-DOCS | Message hint text; troubleshooting entry |
-| 13 HTML-only copy | P-BODY | Both-bodies test |
-| 14 Body shape variation | P-ERR | Empty/HTML/array body stubs |
-| 15 HTTP/2 `host` | P-SIGN, P-DOCS | `HTTP_1_1` set; live test |
-| 16 Public-repo strings | all | Hygiene scan at P-DOCS |
-| 17 Sample env secrets | P-CLI | Missing/empty var pre-flight test |
+| 1 Header injection and quoting | P-MIME, P-SEND | Hostile-value tests; independent parser reads the same values |
+| 2 RFC 2047 and folding | P-MIME | No line over 998; encoded-word lines at most 76; emoji and umlaut tests |
+| 3 CRLF, base64 lines, long lines | P-MIME | No bare LF; attachment bytes round trip for edge sizes |
+| 4 MIME tree and Content-ID | P-MIME, P-LIVE | 16-case tree test; inline renders live |
+| 5 base64url `raw` | P-SEND | Decode test with `getUrlDecoder`; bytes with `+` and `/` |
+| 6 Size limits | P-SEND, P-LIVE | Constants cite source and live result; probe ladder output pasted into the spec |
+| 7 Bcc | P-LIVE | "Show original" evidence recorded |
+| 8 From rewriting | P-LIVE, P-CLI, P-DOCS | Alias and foreign-From results in the spec; sample pre-flight |
+| 9 Error mapping | P-SEND, P-LIVE | Table test with the 403 reasons; no free text in messages; live column |
+| 10 200 is not delivered; daily limits | P-CLI, P-DOCS | Pre-flight warning test; guide text |
+| 11 Delegation setup | P-AUTH, P-DOCS, P-CLI | Fixed hints tested; owner follows the guide cold |
+| 12 `invalid_grant` and 7 days | P-AUTH, P-DOCS | Hint test; guide step |
+| 13 JWT claims and signature | P-AUTH | Public-key round trip and one OpenSSL check |
+| 14 PEM parsing | P-AUTH | Four key forms plus negatives |
+| 15 Token contract | P-AUTH, P-SEND | Concurrency and rejected-token tests |
+| 16 Secrets | P-AUTH, P-SEND, P-CLI, P-DOCS | `.gitignore` check, `toString` tests, hygiene grep before push |
+| 17 Self-confirming MIME tests | P-MIME | Oracle script and golden files in phase verification |
+| 18 Date, Message-ID | P-MIME, P-LIVE | Locale test; live header record |
+| 19 File names | P-MIME, P-LIVE | Live attach of umlaut and emoji names |
+| 20 Blocked types | P-SEND, P-DOCS | `validate` test; live probe |
+| 21 Recipient count | P-SEND | 500 and 501 tests |
+| 22 Registration and import rules | P-SEND, P-AUTH | `ImportRulesTest` extended; registry test |
+| 23 Request details | P-SEND | Body as one `byte[]`; header-safe token |
+| 24 Token errors like Entra | P-AUTH | No `error_description` in messages |
 
-## Items still UNVERIFIED (resolve in the owner's live test or a phase-level look)
+## Live-test checklist for the hard stop (what only the owner's run can settle)
 
-- Exact v2 `MessageRejected` text for an unverified sender vs recipient, and whether a daily-quota error uses `ThrottlingException` or `TooManyRequestsException` in v2 (docs conflict: SendEmail lists `TooManyRequestsException` 429; the quotas page says `ThrottlingException`).
-- Presence and exact name of the request-id header on SES v2 responses (`x-amzn-RequestId` expected).
-- Whether SES v2 sends `Retry-After` on any throttle (no documentation found).
-- Whether "40 MB" means 10^6 or 2^20 bytes, and whether the HTTP endpoint has a smaller request-size cap than the 40 MB message limit.
-- What SES does when `ContentTransferEncoding` is omitted (docs only state the `SEVEN_BIT` default).
-- Whether SES v2 `Simple` encodes a raw UTF-8 display name by itself (docs say the caller must).
-- SigV4 clock-skew tolerance for SES (15 minutes is documented for S3).
-- Acceptance of a canonical `host` over HTTP/2 on the SES endpoint (avoided by forcing HTTP/1.1).
-- Whether the unsupported-extension rule applies to the last extension only.
+These are the open Gmail facts. Each should print one line the owner can paste, as `LiveGraphTest` and `LiveSesTest` do. Until a line is recorded, the spec row says "WireMock only" or "not verified".
+- **L1** Bcc: is a `Bcc:` header in the delivered copy (Bcc mailbox and To mailbox)?
+- **L2** `From`: verified alias, foreign address; what the recipient sees; any bounce.
+- **L3** `raw` padding: padded and unpadded base64url both accepted?
+- **L4** Size ladder on the JSON path (for example 1, 4, 6, 10, 20, 24 MiB of attachment) and the answer for a message over 25 MB; also personal versus Workspace.
+- **L5** Which `Message-ID` and `Date` the received message has when the library sends none and a `Date`.
+- **L6** Non-ASCII and emoji attachment names in Gmail web and one desktop client.
+- **L7** A blocked type (`.js`) answer.
+- **L8** The answers of: wrong delegated user (`sub`), unauthorized scope, API disabled, scope-less refresh token, expired refresh token, if the owner can provoke them cheaply (each is one WireMock-only row otherwise).
+- **L9** Whether a 403/429 rate-limit answer carries a `Retry-After` header and what its `reason` is (only if the owner can provoke one; otherwise leave the row WireMock-only).
 
 ## Sources
 
-HIGH (official AWS documentation, read during this research):
-- SendEmail (request syntax, error list with statuses): https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html
-- Common errors (`ThrottlingException` 400, `ExpiredTokenException`, `UnrecognizedClientException`, `IncompleteSignature`, 413, 408): https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html
-- Attachment type (fields, limits, `ContentTransferEncoding` values): https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Attachment.html
-- Content type (`Charset` default 7-bit ASCII): https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Content.html
-- Working with attachments (two-stage encoding, `SEVEN_BIT` default, examples with `BASE64`, unsupported extensions): https://docs.aws.amazon.com/ses/latest/dg/attachments.html
-- Service quotas (40 MB after base64, 50 recipients, 500 MIME parts, sandbox limits): https://docs.aws.amazon.com/ses/latest/dg/quotas.html
-- Sending errors (unverified identity text, non-ASCII/Punycode/encoded-word rules, throttling, duplicate on server error): https://docs.aws.amazon.com/ses/latest/DeveloperGuide/troubleshoot-error-messages.html
-- Sending-quota errors (`ThrottlingException`, "wait up to 10 minutes"): https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html
-- Sandbox and production access: https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html
-- SES endpoints: https://docs.aws.amazon.com/general/latest/gr/ses.html
-- Create a signed request (canonical request, headers, session token, scope): https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html
-- SigV4 troubleshooting (scope, date, expired/not yet current messages, canonical request in error text): https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-troubleshooting.html
-- Smithy restJson1 error serialization (`X-Amzn-Errortype`, `__type`, `code`, sanitization): https://smithy.io/2.0/aws/protocols/aws-restjson1-protocol.html
-- botocore `sesv2` service model (signingName `ses`, endpointPrefix `email`, error shapes): https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/sesv2/2019-09-27/service-2.json
-- AWS signing test suite, `get-vanilla` vector: https://github.com/awslabs/aws-c-auth/tree/main/tests/aws-signing-test-suite/v4
+Google (all read 2026-12-04):
+- Gmail API discovery document, revision 20261201: `https://gmail.googleapis.com/$discovery/rest?version=v1` (HIGH): `messages.send` media upload `maxSize` 36700160, accepted `message/*`, upload paths, scopes list including `gmail.send.self`, `raw` description, method description naming To, Cc and Bcc headers.
+- Create and send email messages: `https://developers.google.com/workspace/gmail/api/guides/sending` (HIGH): `raw` is base64url.
+- Upload attachments: `https://developers.google.com/workspace/gmail/api/guides/uploads` (HIGH): simple, multipart, resumable; simple suggested for 5 MB or less; `message/rfc822`.
+- Usage limits: `https://developers.google.com/workspace/gmail/api/reference/quota` (HIGH): 1,200,000 and 6,000 units per minute, `messages.send` 100, "403: User rate limit exceeded", 500 recipients per message.
+- Resolve errors: `https://developers.google.com/workspace/gmail/api/guides/handle-errors` (HIGH): 403 `rateLimitExceeded`, `userRateLimitExceeded`, `dailyLimitExceeded`, `domainPolicy`; 429 with "retry time"; delay before 429; "You can't assume that a 200 response means the email was successfully sent"; backoff guidance.
+- Gmail scopes: `https://developers.google.com/workspace/gmail/api/auth/scopes` (HIGH): `gmail.send` is sensitive; `gmail.send.self` is not on the page.
+- Service account OAuth: `https://developers.google.com/identity/protocols/oauth2/service-account` (HIGH): claims, one-hour `exp`, RS256 only, token endpoint, error table, Admin console steps, propagation.
+- OAuth 2.0 overview, refresh-token expiry: `https://developers.google.com/identity/protocols/oauth2` (HIGH): revoked, six months unused, password change with Gmail scopes, 100-token limit, session control, Testing 7 days.
+- Web-server flow, refresh request: `https://developers.google.com/identity/protocols/oauth2/web-server` (HIGH): `grant_type=refresh_token` parameters.
+- OAuth app audience: `https://support.google.com/cloud/answer/15549945` (HIGH): Testing status, 100 test users, seven-day expiry, unverified-app cap, Internal.
+- Domain-wide delegation (Admin): `https://support.google.com/a/answer/162106` (redirects to `https://knowledge.workspace.google.com/admin/apps/control-api-access-with-domain-wide-delegation`) (HIGH): client ID, each scope added, up to 24 hours, cannot edit client ID, warning about all users' data.
+- Workspace sending limits: `https://support.google.com/a/answer/166852` (redirects to `https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace`) (HIGH): 2,000 messages, 10,000 recipients, 3,000 external, 500 per message through the Gmail API, 24-hour block, "can change without notice".
+- Gmail sending limits (personal): `https://support.google.com/mail/answer/22839` (HIGH): 500 recipients per mail or 500 mails per day, 1 to 24 hours.
+- Attachment size: `https://support.google.com/mail/answer/6584` (HIGH): 25 MB for personal accounts, admin-set for Workspace.
+- Blocked file types: `https://support.google.com/mail/answer/6590` (HIGH): extension list, archives, "often updates".
+- Send-as: `https://support.google.com/mail/answer/22370` (HIGH): bounce for an invalid alias; third-party "Send as" ends January 2027; Workspace aliases unaffected. `https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.settings.sendAs` (HIGH): `sendAsEmail`, `verificationStatus`, no statement about unverified `From`.
+- Cloud organization defaults: `https://docs.cloud.google.com/resource-manager/docs/secure-by-default-organizations` and `https://docs.cloud.google.com/resource-manager/docs/organization-policy/restricting-service-accounts` (HIGH): key creation blocked by default for organizations created on or after 3 May 2024; not retroactive.
+- Service account key security: `https://docs.cloud.google.com/iam/docs/service-account-creds` (HIGH, general warnings only; the page does not document the JSON file fields, so the field list comes from community and library behaviour, MEDIUM).
 
-MEDIUM:
-- Classmethod article on SES v2 inline attachments (`ContentTransferEncoding` BASE64, `Content-ID: <iwasa>`): https://dev.classmethod.jp/articles/ses-attachments-sending-apis/ (now consistent with the AWS attachments page above)
-- AWS Knowledge Center, "MessageRejected / 554 400 message rejected" (unverified identity is a 400 `MessageRejected`): https://aws.amazon.com/premiumsupport/knowledge-center/ses-554-400-message-rejected-error/
+Standards:
+- RFC 2047 sections 2 and 5: `https://www.rfc-editor.org/rfc/rfc2047` (HIGH, read section 2 and 5 today: 75 characters per encoded-word, 76 per line, CRLF SPACE between words, no encoded-word in a quoted string). RFC 5322 section 2.1.1 (998 and 78 characters per line), RFC 2045 (76-character base64 lines, CRLF), RFC 2231 (parameter encoding), RFC 2392 (`cid:` URLs): `https://www.rfc-editor.org/rfc/` + number; MEDIUM (known from experience, not re-read today).
 
-Run in this session (not documentation): curl 8.18 `--aws-sigv4` vs a hand-written signer; JDK 21 `HttpClient` `Host` header and restricted-header behaviour; project code read: `GraphTransport` error mapping and `clean`, `SendCommand` retry, `MailAddress` validation, `docs/architecture.md` import rule.
+Community and third party (MEDIUM or LOW, marked in the text): vendor guide on the 5 MB JSON path `https://cli.nylas.com/guides/gmail-api-send-raw-mime` (LOW for sizes, it also lists the standard-base64 400 and the missing-blank-line failure); forum threads on `FAILED_PRECONDITION` for service accounts without a delegated user (`https://discuss.google.dev/t/failed-precondition-gmail-api-message-send/104153`, `https://github.com/googleapis/google-api-python-client/issues/984`); forum reports on `Delegation denied for <user>` and `ACCESS_TOKEN_SCOPE_INSUFFICIENT`; reports that Gmail replaces a malformed `Message-ID`; a vendor article on `400 Invalid Attachment` for blocked types on import (`https://support.cloudm.io/hc/en-us/articles/21080233866908-Gmail-400-Invalid-Attachment`).
+
+Project: `docs/architecture.md` (SES lessons: free text never read, RFC 2047 helper, A3 rule, live-status columns, at-least-once), `.planning/PROJECT.md`, `MailAddress.java`, `Mail.java`, `SesTransport.java`, `EntraClientCredentials.java`, `SendCommand.java`, `ImportRulesTest.java`, `.gitignore`.
 
 ---
-*Pitfalls research for: Amazon SES v2 transport with hand-written SigV4 (morimail v0.3.0)*
-*Researched: 2026-11-30*
+*Pitfalls research for: Gmail API transport with hand-written MIME and Google OAuth (milestone v0.4.0)*
+*Researched: 2026-12-04*
