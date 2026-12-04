@@ -16,24 +16,44 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Gets access tokens for Google APIs. Create an instance with
- * {@link #withRefreshToken(String, String, String)}: the library exchanges a refresh token that
- * the consumer already holds for access tokens. It runs no consent flow and has no
- * browser or redirect handling; a refresh token comes from a consent the consumer ran outside
- * this library. Tokens are kept in memory only, never written anywhere.
+ * Gets access tokens for Google APIs in one of two modes.
  *
- * <p>The token endpoint is {@code https://oauth2.googleapis.com/token} unless
- * {@link #tokenEndpoint(URI)} returns a copy that uses another one. The request is a form POST
- * with the client ID, the client secret, the refresh token and {@code grant_type=refresh_token}.
- * The scope is not sent; it is only the key under which the token is cached.
+ * <ul>
+ *   <li>A refresh token, from {@link #withRefreshToken(String, String, String)}: the library
+ *       exchanges a refresh token that the consumer already holds for access tokens. It runs no
+ *       consent flow and has no browser or redirect handling; a refresh token comes from a consent
+ *       the consumer ran outside this library. The request is a form POST with the client ID, the
+ *       client secret, the refresh token and {@code grant_type=refresh_token}. The scope is not
+ *       sent; it is only the key under which the token is cached.
+ *   <li>A service account with domain-wide delegation, from
+ *       {@link #withServiceAccount(String, PrivateKey, String, String)} or
+ *       {@link #withServiceAccountKeyFile(Path, String)}: the library signs a JWT (RS256) that
+ *       names the mailbox to act for and exchanges it with the JWT bearer grant. Only RSA keys are
+ *       supported. The JWT is valid for 10 minutes and its issue time is set 30 seconds back, to
+ *       allow for a clock that runs ahead of Google's.
+ * </ul>
+ *
+ * <p>Tokens are kept in memory only, never written anywhere. The token endpoint is
+ * {@code https://oauth2.googleapis.com/token} unless {@link #tokenEndpoint(URI)} returns a copy
+ * that uses another one; the audience of a JWT is always that Google address, and the
+ * {@code token_uri} field of a key file is ignored.
  *
  * <p>A failure message holds the HTTP status, an OAuth {@code error} value only if it is one of a
  * fixed list, and a fixed hint written in this library. Text from Google's answer, such as an
@@ -53,6 +73,12 @@ public final class GoogleCredentials implements TokenProvider {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration EXPIRY_MARGIN = Duration.ofMinutes(5);
     private static final long MAX_EXPIRES_IN_SECONDS = 31_536_000L;
+    private static final long ASSERTION_BACKDATE_SECONDS = 30;
+    private static final long ASSERTION_LIFETIME_SECONDS = 600;
+    private static final String JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+    private static final String PEM_BEGIN = "-----BEGIN PRIVATE KEY-----";
+    private static final String PEM_END = "-----END PRIVATE KEY-----";
+    private static final Base64.Encoder BASE64URL = Base64.getUrlEncoder().withoutPadding();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String DPOP_HINT =
@@ -80,6 +106,10 @@ public final class GoogleCredentials implements TokenProvider {
     private final String clientId;
     private final String clientSecret;
     private final String refreshToken;
+    private final String clientEmail;
+    private final PrivateKey privateKey;
+    private final String privateKeyId;
+    private final String subject;
     private final URI tokenEndpoint;
     private final Clock clock;
     private final Duration requestTimeout;
@@ -95,11 +125,16 @@ public final class GoogleCredentials implements TokenProvider {
         }
     }
 
-    private GoogleCredentials(String clientId, String clientSecret, String refreshToken, URI tokenEndpoint,
-            Clock clock, Duration requestTimeout) {
+    private GoogleCredentials(String clientId, String clientSecret, String refreshToken, String clientEmail,
+            PrivateKey privateKey, String privateKeyId, String subject, URI tokenEndpoint, Clock clock,
+            Duration requestTimeout) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.refreshToken = refreshToken;
+        this.clientEmail = clientEmail;
+        this.privateKey = privateKey;
+        this.privateKeyId = privateKeyId;
+        this.subject = subject;
         this.tokenEndpoint = tokenEndpoint;
         this.clock = clock;
         this.requestTimeout = requestTimeout;
@@ -125,8 +160,91 @@ public final class GoogleCredentials implements TokenProvider {
         requireText(clientId, "clientId");
         requireText(clientSecret, "clientSecret");
         requireText(refreshToken, "refreshToken");
-        return new GoogleCredentials(clientId, clientSecret, refreshToken, TOKEN_ENDPOINT,
-                Clock.systemUTC(), REQUEST_TIMEOUT);
+        return new GoogleCredentials(clientId, clientSecret, refreshToken, null, null, null, null,
+                TOKEN_ENDPOINT, Clock.systemUTC(), REQUEST_TIMEOUT);
+    }
+
+    /**
+     * Creates credentials for a service account that acts for one mailbox (domain-wide
+     * delegation). Every token request carries a new JWT signed with the private key.
+     *
+     * @param clientEmail the service account's e-mail address, the JWT issuer
+     * @param privateKey the RSA private key of the service account
+     * @param privateKeyId the ID of that key, put into the JWT header; {@code null} or blank leaves
+     *        it out
+     * @param subject the e-mail address of the mailbox to act for
+     * @return new credentials for Google's token endpoint
+     * @throws NullPointerException if the client email, the key or the subject is {@code null}
+     * @throws IllegalArgumentException if the client email or the subject is blank, or the key is
+     *         not an RSA key; the message names the argument and never its value
+     */
+    public static GoogleCredentials withServiceAccount(String clientEmail, PrivateKey privateKey,
+            String privateKeyId, String subject) {
+        requireText(clientEmail, "clientEmail");
+        Objects.requireNonNull(privateKey, "privateKey");
+        requireText(subject, "subject");
+        if (!"RSA".equals(privateKey.getAlgorithm())) {
+            throw new IllegalArgumentException("privateKey must be an RSA private key");
+        }
+        return new GoogleCredentials(null, null, null, clientEmail, privateKey, privateKeyId, subject,
+                TOKEN_ENDPOINT, Clock.systemUTC(), REQUEST_TIMEOUT);
+    }
+
+    /**
+     * Creates credentials for a service account from the JSON key file that Google issues. The file
+     * is read once, here. Its {@code type} must be {@code service_account}; {@code client_email}
+     * and {@code private_key} must be present, and the private key must be a PKCS#8 PEM block
+     * ({@code BEGIN PRIVATE KEY}). {@code private_key_id} is used when present; every other field,
+     * {@code token_uri} included, is ignored.
+     *
+     * @param keyFile the JSON key file
+     * @param subject the e-mail address of the mailbox to act for
+     * @return new credentials for Google's token endpoint
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if the subject is blank or the file cannot be used; the
+     *         message names the file or the field and never the content
+     */
+    public static GoogleCredentials withServiceAccountKeyFile(Path keyFile, String subject) {
+        Objects.requireNonNull(keyFile, "keyFile");
+        requireText(subject, "subject");
+        String where = "service-account key file " + keyFile + ": ";
+        JsonNode json;
+        try {
+            json = MAPPER.readTree(Files.readAllBytes(keyFile));
+        } catch (IOException e) {
+            throw new IllegalArgumentException("cannot read the " + where + "the file cannot be read or is not JSON");
+        }
+        if (!"service_account".equals(text(json, "type"))) {
+            throw new IllegalArgumentException(where + "the field type must be service_account");
+        }
+        String clientEmail = requiredField(json, "client_email", where);
+        String privateKey = requiredField(json, "private_key", where);
+        return withServiceAccount(clientEmail, parsePem(privateKey), text(json, "private_key_id"), subject);
+    }
+
+    private static String requiredField(JsonNode json, String field, String where) {
+        String value = text(json, field);
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(where + "the field " + field + " is missing");
+        }
+        return value;
+    }
+
+    /** Turns the {@code private_key} text of a key file into a key. The messages never carry key text. */
+    private static PrivateKey parsePem(String pem) {
+        int begin = pem.indexOf(PEM_BEGIN);
+        int end = pem.indexOf(PEM_END);
+        if (begin < 0 || end < begin) {
+            throw new IllegalArgumentException(
+                    "the key file's private_key is not a PKCS#8 PEM block (BEGIN PRIVATE KEY)");
+        }
+        try {
+            byte[] der = Base64.getMimeDecoder().decode(pem.substring(begin + PEM_BEGIN.length(), end));
+            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            // No cause is attached: a JDK message must never be able to carry key bytes.
+            throw new IllegalArgumentException("the key file's private_key is not a usable RSA key");
+        }
     }
 
     /**
@@ -150,7 +268,8 @@ public final class GoogleCredentials implements TokenProvider {
         if (text.endsWith("/")) {
             text = text.substring(0, text.length() - 1);
         }
-        return new GoogleCredentials(clientId, clientSecret, refreshToken, URI.create(text), clock, requestTimeout);
+        return new GoogleCredentials(clientId, clientSecret, refreshToken, clientEmail, privateKey, privateKeyId,
+                subject, URI.create(text), clock, requestTimeout);
     }
 
     /** True for https, and for http only when the host is this machine (a test server). */
@@ -168,7 +287,8 @@ public final class GoogleCredentials implements TokenProvider {
 
     /** Test seam: a copy with another clock and request timeout. Used by same-package tests only. */
     GoogleCredentials forTest(Clock clock, Duration requestTimeout) {
-        return new GoogleCredentials(clientId, clientSecret, refreshToken, tokenEndpoint, clock, requestTimeout);
+        return new GoogleCredentials(clientId, clientSecret, refreshToken, clientEmail, privateKey, privateKeyId,
+                subject, tokenEndpoint, clock, requestTimeout);
     }
 
     /**
@@ -235,8 +355,10 @@ public final class GoogleCredentials implements TokenProvider {
     }
 
     private Token fetch(String scope) throws MailException {
-        String form = form("client_id", clientId, "client_secret", clientSecret,
-                "refresh_token", refreshToken, "grant_type", "refresh_token");
+        String form = privateKey == null
+                ? form("client_id", clientId, "client_secret", clientSecret,
+                        "refresh_token", refreshToken, "grant_type", "refresh_token")
+                : form("grant_type", JWT_BEARER, "assertion", assertion(scope));
         HttpRequest request = HttpRequest.newBuilder(tokenEndpoint)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .timeout(requestTimeout)
@@ -300,6 +422,34 @@ public final class GoogleCredentials implements TokenProvider {
             return seconds > MAX_EXPIRES_IN_SECONDS ? -1 : seconds;
         }
         return 0;
+    }
+
+    private String assertion(String scope) throws AuthRequiredException {
+        try {
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("alg", "RS256");
+            header.put("typ", "JWT");
+            if (privateKeyId != null && !privateKeyId.isBlank()) {
+                header.put("kid", privateKeyId);
+            }
+            long issuedAt = clock.instant().getEpochSecond() - ASSERTION_BACKDATE_SECONDS;
+            Map<String, Object> claims = new LinkedHashMap<>();
+            claims.put("iss", clientEmail);
+            claims.put("sub", subject);
+            claims.put("scope", scope);
+            claims.put("aud", TOKEN_ENDPOINT.toString());
+            claims.put("iat", issuedAt);
+            claims.put("exp", issuedAt + ASSERTION_LIFETIME_SECONDS);
+            String signingInput = BASE64URL.encodeToString(MAPPER.writeValueAsBytes(header)) + "."
+                    + BASE64URL.encodeToString(MAPPER.writeValueAsBytes(claims));
+            Signature signature = Signature.getInstance("SHA256withRSA");
+            signature.initSign(privateKey);
+            signature.update(signingInput.getBytes(StandardCharsets.US_ASCII));
+            return signingInput + "." + BASE64URL.encodeToString(signature.sign());
+        } catch (GeneralSecurityException | IOException e) {
+            throw new AuthRequiredException("cannot sign the Google token assertion ("
+                    + e.getClass().getSimpleName() + ")", e);
+        }
     }
 
     private static String form(String... namesAndValues) {

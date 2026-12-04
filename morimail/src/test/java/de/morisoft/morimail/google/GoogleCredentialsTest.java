@@ -9,22 +9,98 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 @WireMockTest
 class GoogleCredentialsTest {
 
     static final String SCOPE = "https://www.googleapis.com/auth/gmail.send";
     static final String TOKEN_PATH = "/token";
+    static final String EMAIL = "svc@example.com";
+    static final String SUBJECT = "mailbox@example.com";
+    static final String KEY_ID = "0".repeat(40);
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"), ZoneOffset.UTC);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** Throwaway keys made at run time; nothing of them is stored anywhere. */
+    static final KeyPair KEYS = newPair("RSA", 2048);
+    static final KeyPair OTHER_KEYS = newPair("RSA", 2048);
+
+    static KeyPair newPair(String algorithm, int bits) {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance(algorithm);
+            generator.initialize(bits);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static String pem(String label, byte[] der) {
+        return "-----BEGIN " + label + "-----\n"
+                + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(der)
+                + "\n-----END " + label + "-----\n";
+    }
+
+    /** Writes a key file as Google issues it, lets the caller change it, and returns its path. */
+    static Path keyFile(Path dir, Consumer<ObjectNode> change) throws Exception {
+        ObjectNode json = MAPPER.createObjectNode();
+        json.put("type", "service_account");
+        json.put("project_id", "example-project");
+        json.put("private_key_id", KEY_ID);
+        json.put("private_key", pem("PRIVATE KEY", KEYS.getPrivate().getEncoded()));
+        json.put("client_email", EMAIL);
+        json.put("client_id", "0".repeat(21));
+        json.put("token_uri", "https://example.org/elsewhere");
+        change.accept(json);
+        return Files.writeString(dir.resolve("key.json"), MAPPER.writeValueAsString(json));
+    }
+
+    static GoogleCredentials serviceAccount(WireMockRuntimeInfo wm, Clock clock) {
+        return GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), KEY_ID, SUBJECT)
+                .tokenEndpoint(URI.create(wm.getHttpBaseUrl() + TOKEN_PATH))
+                .forTest(clock, Duration.ofSeconds(5));
+    }
+
+    private static boolean verifies(String signingInput, String signature, KeyPair keys) throws Exception {
+        Signature verifier = Signature.getInstance("SHA256withRSA");
+        verifier.initVerify(keys.getPublic());
+        verifier.update(signingInput.getBytes(StandardCharsets.US_ASCII));
+        return verifier.verify(Base64.getUrlDecoder().decode(signature));
+    }
+
+    private static String assertionSent() {
+        List<LoggedRequest> requests = findAll(postRequestedFor(urlEqualTo(TOKEN_PATH)));
+        assertThat(requests).hasSize(1);
+        Map<String, String> form = form(requests.get(0));
+        assertThat(form).containsOnlyKeys("grant_type", "assertion");
+        assertThat(form.get("grant_type")).isEqualTo("urn:ietf:params:oauth:grant-type:jwt-bearer");
+        return form.get("assertion");
+    }
 
     static void stubToken() {
         stubFor(post(urlEqualTo(TOKEN_PATH))
@@ -109,10 +185,133 @@ class GoogleCredentialsTest {
     }
 
     @Test
+    void serviceAccountKeyFileBecomesAccessToken(@TempDir Path dir, WireMockRuntimeInfo wm) throws Exception {
+        stubToken();
+        GoogleCredentials credentials = GoogleCredentials.withServiceAccountKeyFile(keyFile(dir, json -> { }), SUBJECT)
+                .tokenEndpoint(URI.create(wm.getHttpBaseUrl() + TOKEN_PATH))
+                .forTest(CLOCK, Duration.ofSeconds(5));
+
+        assertThat(credentials.accessToken(SCOPE)).isEqualTo("t1");
+
+        String assertion = assertionSent();
+        assertThat(assertion).doesNotContain("=");
+        String[] parts = assertion.split("\\.");
+        assertThat(parts).hasSize(3);
+        for (String part : parts) {
+            assertThat(part).matches("[A-Za-z0-9_-]+");
+        }
+        JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[0]));
+        JsonNode claims = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1]));
+        assertThat(header.size()).isEqualTo(3);
+        assertThat(header.get("alg").asText()).isEqualTo("RS256");
+        assertThat(header.get("typ").asText()).isEqualTo("JWT");
+        assertThat(header.get("kid").asText()).isEqualTo(KEY_ID);
+        long issuedAt = CLOCK.instant().getEpochSecond() - 30;
+        assertThat(claims.size()).isEqualTo(6);
+        assertThat(claims.get("iss").asText()).isEqualTo(EMAIL);
+        assertThat(claims.get("sub").asText()).isEqualTo(SUBJECT);
+        assertThat(claims.get("scope").asText()).isEqualTo(SCOPE);
+        assertThat(claims.get("aud").asText()).isEqualTo("https://oauth2.googleapis.com/token");
+        assertThat(claims.get("iat").asLong()).isEqualTo(issuedAt);
+        assertThat(claims.get("exp").asLong()).isEqualTo(issuedAt + 600);
+        String signingInput = parts[0] + "." + parts[1];
+        assertThat(verifies(signingInput, parts[2], KEYS)).isTrue();
+        assertThat(verifies(signingInput, parts[2], OTHER_KEYS)).isFalse();
+    }
+
+    @Test
+    void noKidWithoutAKeyId(WireMockRuntimeInfo wm) throws Exception {
+        stubToken();
+        GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), null, SUBJECT)
+                .tokenEndpoint(URI.create(wm.getHttpBaseUrl() + TOKEN_PATH)).accessToken(SCOPE);
+        GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), " ", SUBJECT)
+                .tokenEndpoint(URI.create(wm.getHttpBaseUrl() + TOKEN_PATH)).accessToken(SCOPE);
+
+        List<LoggedRequest> requests = findAll(postRequestedFor(urlEqualTo(TOKEN_PATH)));
+        assertThat(requests).hasSize(2);
+        for (LoggedRequest request : requests) {
+            String assertion = form(request).get("assertion");
+            JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(assertion.split("\\.")[0]));
+            assertThat(header.has("kid")).isFalse();
+            assertThat(header.get("alg").asText()).isEqualTo("RS256");
+        }
+    }
+
+    @Test
+    void keyFileWithoutKeyIdWorks(@TempDir Path dir, WireMockRuntimeInfo wm) throws Exception {
+        stubToken();
+
+        GoogleCredentials.withServiceAccountKeyFile(keyFile(dir, json -> json.remove("private_key_id")), SUBJECT)
+                .tokenEndpoint(URI.create(wm.getHttpBaseUrl() + TOKEN_PATH)).accessToken(SCOPE);
+
+        String assertion = assertionSent();
+        assertThat(MAPPER.readTree(Base64.getUrlDecoder().decode(assertion.split("\\.")[0])).has("kid")).isFalse();
+    }
+
+    private static void assertRefused(Path file, String expectedPart) {
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccountKeyFile(file, SUBJECT))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(expectedPart)
+                .hasNoCause()
+                .satisfies(e -> assertThat(e.getMessage())
+                        .doesNotContain(EMAIL).doesNotContain("-----").doesNotContain("MII").doesNotContain("garbage")
+                        .doesNotContain(KEY_ID));
+    }
+
+    @Test
+    void keyFileRefusalsNameTheFieldOrThePathOnly(@TempDir Path dir) throws Exception {
+        assertRefused(keyFile(dir, json -> json.put("type", "authorized_user")), "field type");
+        assertRefused(keyFile(dir, json -> json.remove("type")), "field type");
+        assertRefused(keyFile(dir, json -> json.remove("client_email")), "field client_email");
+        assertRefused(keyFile(dir, json -> json.put("client_email", " ")), "field client_email");
+        assertRefused(keyFile(dir, json -> json.remove("private_key")), "field private_key");
+        assertRefused(keyFile(dir, json -> json.put("private_key",
+                pem("RSA PRIVATE KEY", KEYS.getPrivate().getEncoded()))), "PKCS#8 PEM block");
+        assertRefused(keyFile(dir, json -> json.put("private_key",
+                "-----BEGIN PRIVATE KEY-----\ngarbage!!!\n-----END PRIVATE KEY-----\n")), "not a usable RSA key");
+        assertRefused(keyFile(dir, json -> json.put("private_key",
+                pem("PRIVATE KEY", newPair("EC", 256).getPrivate().getEncoded()))), "not a usable RSA key");
+        Files.writeString(dir.resolve("key.json"), "this is not json " + EMAIL);
+        assertRefused(dir.resolve("key.json"), "key.json");
+    }
+
+    @Test
+    void aMissingKeyFileNamesThePath(@TempDir Path dir) {
+        Path missing = dir.resolve("missing-key.json");
+
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccountKeyFile(missing, SUBJECT))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(missing.toString())
+                .hasNoCause();
+    }
+
+    @Test
+    void serviceAccountArgumentsAreChecked(@TempDir Path dir) throws Exception {
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccount(EMAIL, newPair("EC", 256).getPrivate(), null, SUBJECT))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("privateKey must be an RSA private key");
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), KEY_ID, " "))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("subject must not be blank");
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), KEY_ID, null))
+                .isExactlyInstanceOf(NullPointerException.class).hasMessage("subject");
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccount("", KEYS.getPrivate(), KEY_ID, SUBJECT))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("clientEmail must not be blank");
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccount(EMAIL, null, KEY_ID, SUBJECT))
+                .isExactlyInstanceOf(NullPointerException.class).hasMessage("privateKey");
+        Path file = keyFile(dir, json -> { });
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccountKeyFile(file, ""))
+                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("subject must not be blank");
+        assertThatThrownBy(() -> GoogleCredentials.withServiceAccountKeyFile(null, SUBJECT))
+                .isExactlyInstanceOf(NullPointerException.class).hasMessage("keyFile");
+    }
+
+    @Test
     void toStringShowsNoSecret() {
         String text = GoogleCredentials.withRefreshToken("client-id-0", "secret-0", "refresh-0").toString();
 
         assertThat(text).matches("de\\.morisoft\\.morimail\\.google\\.GoogleCredentials@[0-9a-f]+");
         assertThat(text).doesNotContain("secret-0").doesNotContain("refresh-0").doesNotContain("client-id-0");
+        String account = GoogleCredentials.withServiceAccount(EMAIL, KEYS.getPrivate(), KEY_ID, SUBJECT).toString();
+        assertThat(account).matches("de\\.morisoft\\.morimail\\.google\\.GoogleCredentials@[0-9a-f]+");
     }
 }
