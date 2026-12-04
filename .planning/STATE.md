@@ -4,17 +4,17 @@ milestone: v0.4.0
 milestone_name: Gmail Transport
 current_phase: 13
 current_phase_name: Gmail Transport and Google Tokens
-status: executing
-stopped_at: Completed 13-03-PLAN.md
-last_updated: "2026-12-04T20:30:20.121Z"
+status: verifying
+stopped_at: Completed 13-04-PLAN.md; hard STOP for the owner's live Gmail test
+last_updated: "2026-12-04T20:40:58.534Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 13 execution started
-state_head: ca9ca699aa681011589d8d7d5549a26c75833788
+state_head: 113f8efc386d236147c9232cf4d3a36793a94b9b
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 
 Phase: 13 (Gmail Transport and Google Tokens) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-04 — Phase 13 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -114,6 +114,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 13 P01 | 11 min | 3 tasks | 7 files |
 | Phase 13 P02 | 10min | 2 tasks | 5 files |
 | Phase 13 P03 | 14min | 3 tasks | 11 files |
+| Phase 13 P04 | 14 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -135,6 +136,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - [Phase 13]: MimeWriter treats a blank text or HTML body as absent (same rule as Mail.build) and writes an empty attachment as headers plus the blank line, so base64Length(0) = 0 and written length minus empty-file length equals the sum of base64Length
 - [Phase 13]: 13-02: expires_in above 31,536,000 is an unusable token answer (auth-required), not clamped
 - [Phase 13]: 13-03: baseUrl trailing slash dropped in the provider; validate stops measuring files once the running base64 sum passes 36,700,160 bytes
+- [Phase 13]: 13-04: a RuntimeException in a live Gmail case is rethrown as an AssertionError carrying only its class name, because GoogleCredentials key-file errors name the file path
 
 ### Pending Todos
 
@@ -176,8 +178,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T20:30:20.055Z
-Stopped at: Completed 13-03-PLAN.md
+Last session: 2026-12-04T20:40:58.479Z
+Stopped at: Completed 13-04-PLAN.md; hard STOP for the owner's live Gmail test
 Resume file: None
 
 ## Operator Next Steps
