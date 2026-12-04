@@ -178,6 +178,8 @@ Edit `account-ses.properties` in the copy. The copy also holds the Graph `accoun
 
 The file holds the names of environment variables, never the secret.
 
+The library's `ses` transport takes one more, optional account option, `baseUrl`: an absolute https URL (http only for `localhost`, `127.0.0.1` and `[::1]`) for another SES endpoint, such as a FIPS or dual-stack host, while `region` still sets the credential scope. [Spec section 10.5](spec.md) has the full rules. The sample's account file has no `baseUrl` key and does not read such a line, so the sample always sends to `https://email.` plus the Region plus `.amazonaws.com`, for example `https://email.eu-central-1.amazonaws.com`.
+
 Edit `recipients.csv` in the copy. Keep the header line `email,firstName,city,topic`. Put your own address in row 1. Put test addresses that you control in the other rows. In the sandbox, each of them must be verified as in step 3.
 
 The copy, its `journal.jsonl` and its output directory hold real addresses, so keep them outside the repository.
