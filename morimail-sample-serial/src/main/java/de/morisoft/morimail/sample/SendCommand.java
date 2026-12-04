@@ -312,7 +312,7 @@ final class SendCommand implements Callable<Integer> {
             } else {
                 out.println("attachments: " + describeAll(regular, false));
             }
-            // The dry-run files point at the copies; the mails keep cid: (spec 10.3, CLI-17).
+            // The dry-run files point at the copies; the mails keep cid: (spec 10.3).
             Map<String, String> srcById = new HashMap<>();
             if (!inline.isEmpty()) {
                 out.println("inline: " + describeAll(inline, true));

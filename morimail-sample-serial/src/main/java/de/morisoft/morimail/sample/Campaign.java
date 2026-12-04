@@ -172,7 +172,7 @@ record Campaign(MailTemplate template, List<Row> rows, List<Path> attachments,
             return null;
         }
         // Mails are built only when the inline scan found nothing, so build() cannot report a
-        // scan finding a second time (D-01).
+        // scan finding a second time.
         if (inlineBroken) {
             return null;
         }
@@ -207,8 +207,8 @@ record Campaign(MailTemplate template, List<Row> rows, List<Path> attachments,
             if (type != null) {
                 try {
                     // The type is fixed to image/png so this build checks the content-ID rule
-                    // only, and a file with a bad name and a wrong type gets both lines (D-01);
-                    // the ID is the file's own and is never changed (D-02).
+                    // only, and a file with a bad name and a wrong type gets both lines;
+                    // the ID is the file's own and is never changed.
                     Mail.using("probe").to("probe@example.org").subject("probe")
                             .html("<img src=\"cid:" + id + "\">")
                             .attach(new Attachment(null, "image/png", image, id)).build();
@@ -216,7 +216,7 @@ record Campaign(MailTemplate template, List<Row> rows, List<Path> attachments,
                     problems.add(prefix + withoutField(e));
                     fine = false;
                 }
-                // The image rule of build() (D-10) on the type build() resolved, in the core's
+                // The image rule of build() on the type build() resolved, in the core's
                 // wording.
                 if (!type.regionMatches(true, 0, IMAGE_PREFIX, 0, IMAGE_PREFIX.length())) {
                     problems.add(prefix + "inline image " + id + " has content type " + type
@@ -262,7 +262,7 @@ record Campaign(MailTemplate template, List<Row> rows, List<Path> attachments,
     }
 
     /**
-     * The content ID of an inline image: its file name without the last extension (D-03); a name
+     * The content ID of an inline image: its file name without the last extension; a name
      * without a dot stays whole.
      */
     static String contentId(Path file) {

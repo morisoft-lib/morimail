@@ -40,7 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** CLI-14: the sample sends the example campaign for real, with WireMock as token endpoint and Graph. */
+/** The sample sends the example campaign for real, with WireMock as token endpoint and Graph. */
 @WireMockTest
 class GraphEndToEndTest {
 

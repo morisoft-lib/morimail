@@ -36,7 +36,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * CLI-19 to CLI-21: the sample sends the example campaign through an SES account, with WireMock as
+ * The sample sends the example campaign through an SES account, with WireMock as
  * SES.
  */
 @WireMockTest
