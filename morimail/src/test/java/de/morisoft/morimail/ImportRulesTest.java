@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>The core imports only {@code java.*}, and names no other qualified type either. Only
  *       {@code BuiltInTransports} may use types of the graph and ses packages.
- *   <li>No other core file mentions the graph, the entra or the ses package.
- *   <li>The graph, entra and ses packages do not reference each other.
+ *   <li>No other core file mentions the graph, the entra, the ses or the google package.
+ *   <li>The graph, entra, ses and google packages do not reference each other.
  * </ul>
  */
 class ImportRulesTest {
@@ -35,10 +35,11 @@ class ImportRulesTest {
     private static final String GRAPH_PACKAGE = "de.morisoft.morimail.graph";
     private static final String ENTRA_PACKAGE = "de.morisoft.morimail.entra";
     private static final String SES_PACKAGE = "de.morisoft.morimail.ses";
+    private static final String GOOGLE_PACKAGE = "de.morisoft.morimail.google";
     /** The packages BuiltInTransports may import and name. */
     private static final List<String> BUILT_IN_PACKAGES = List.of(GRAPH_PACKAGE, SES_PACKAGE);
     /** The packages that stay apart from each other. */
-    private static final List<String> SEPARATE_PACKAGES = List.of(GRAPH_PACKAGE, ENTRA_PACKAGE, SES_PACKAGE);
+    private static final List<String> SEPARATE_PACKAGES = List.of(GRAPH_PACKAGE, ENTRA_PACKAGE, SES_PACKAGE, GOOGLE_PACKAGE);
     private static final String BUILT_IN = "BuiltInTransports.java";
 
     private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
@@ -69,6 +70,7 @@ class ImportRulesTest {
                 checkMentions(file, code, packageName, !builtIn, violations);
             }
             checkMentions(file, code, ENTRA_PACKAGE, true, violations);
+            checkMentions(file, code, GOOGLE_PACKAGE, true, violations);
         }
         for (String packageName : SEPARATE_PACKAGES) {
             String segment = packageName.substring(packageName.lastIndexOf('.') + 1);
