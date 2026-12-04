@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "\"Nothing changes for a caller\" for the dropped `SignatureDoesNotMatch` holds only for HTTP 401/403"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: deferred
     title: "Parent POM comment says WireMock is for \"library tests\", but three modules declare it"
   - id: IN-02
     severity: info
@@ -31,7 +31,7 @@ findings:
     severity: warning
     disposition: skipped
     title: "README coordinates point at 0.3.0, which does not exist yet"
-open: 2
+open: 0
 total: 7
 recorded: 2026-12-04T10:02:37.918Z
 ---
@@ -40,8 +40,8 @@ recorded: 2026-12-04T10:02:37.918Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| IN-01 | info | open | - |
+| WR-01 | warning | deferred | deferred to v0.4.0 (2026-12-04): same substance as phase 11 IN-02; code follows the sourced IAM page (HTTP 403), a 400 answer is unobserved; decide then between restoring SignatureDoesNotMatch in AUTH_TYPES or narrowing the wording with a 400 test row; todo 2026-12-04-review-info-followups.md |
+| IN-01 | info | deferred | deferred to v0.4.0 (2026-12-04): same as phase 11 IN-01, comment-only wording in pom.xml; todo 2026-12-04-review-info-followups.md |
 | IN-02 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | WR-03 | warning | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | IN-03 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
