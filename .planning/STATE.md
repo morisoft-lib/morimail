@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.3.0
-status: Awaiting next milestone
-stopped_at: Milestone v0.3.0 completed and archived
-last_updated: "2026-12-04T12:42:34.804Z"
+milestone: v0.4.0
+milestone_name: Gmail Transport
+status: planning
+last_updated: "2026-12-04T12:52:10.923Z"
 last_activity: 2026-12-04
-last_activity_desc: Milestone v0.3.0 completed and archived
-state_head: cd0d02be708c9775dba83c612bd7668b64eec5c5
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 10
-  completed_plans: 10
-  percent: 100
-milestone_name: Amazon SES Support
-current_phase: 12
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -28,10 +24,11 @@ See: .planning/PROJECT.md (updated 2026-12-04 after the v0.3.0 milestone)
 
 ## Current Position
 
-Phase: Milestone v0.3.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-04 - Completed quick task 261204-h99: restore SignatureDoesNotMatch in SES AUTH_TYPES; reword WireMock POM comment
+Status: Defining requirements
+Last activity: 2026-12-04 — Milestone v0.4.0 started
+
 
 ## Performance Metrics
 

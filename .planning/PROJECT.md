@@ -10,11 +10,22 @@ The full, binding specification is `spec.md` (moved to `docs/spec.md` in the fir
 
 A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app or through Amazon SES, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
 
+## Current Milestone: v0.4.0 Gmail Transport
+
+**Goal:** A consumer can send the same templated mail through the Gmail API, as a Google Workspace service account or with a user refresh token they supply, and get the same three error categories (transient / permanent / auth-required) as with Graph and SES.
+
+**Target features:**
+- Built-in `gmail` transport: `users.messages.send` with a hand-written raw MIME message on the JDK (HTML and text, attachments, inline `cid:` images, cc/bcc/reply-to, non-ASCII headers), limits in `validate`, error mapping
+- Two Google `TokenProvider`s: service account with domain-wide delegation (RS256 JWT on the JDK, cached token) and a refresh-token provider fed by the consumer (no consent flow, no token store)
+- Hard stop after the transport phase for the owner's live Gmail test
+- Serial-mail sample: `transport=gmail`, secrets from environment variables, pre-flight checks, example account file
+- `docs/gmail-setup.md` for both auth modes; spec, `docs/architecture.md` and README describe the Gmail transport
+
 ## Current State
 
 **Shipped:** v0.3.0 Amazon SES Support (archived 2026-12-04; the owner released `0.3.0` and tagged `v0.3.0` on `facb37a`). `main` is at `0.4.0-SNAPSHOT`.
 
-**Next milestone:** not defined yet; start it with `/gsd-new-milestone`. Carried over: the review follow-ups in `.planning/todos/pending/2026-12-04-review-info-followups.md`.
+**In progress:** v0.4.0 Gmail Transport (started 2026-12-04).
 
 ## Requirements
 
@@ -59,15 +70,20 @@ Everything above this line except the Phase 5 to 12 entries and the 0.3.0 releas
 
 ### Active
 
-None until the next milestone is defined (`/gsd-new-milestone` writes a fresh `.planning/REQUIREMENTS.md`).
+- [ ] Built-in `gmail` transport sending a hand-written raw MIME message through Gmail API `users.messages.send`, with limits in `validate` and errors mapped to the three categories — v0.4.0
+- [ ] Google service-account token provider (domain-wide delegation, RS256 JWT on the JDK) and refresh-token provider — v0.4.0
+- [ ] Gmail in the serial-mail sample (`transport=gmail`) — v0.4.0
+- [ ] `docs/gmail-setup.md` and Gmail sections in spec, architecture and README — v0.4.0
+
+Detailed, ID'd requirements: `.planning/REQUIREMENTS.md`.
 
 
 ### Out of Scope
 
-- SMTP and Gmail transports — later milestones; contracts must accept them without change
+- SMTP transport — later milestone; contracts must accept it without change (Gmail is built in v0.4.0)
 - SES through its SMTP endpoint, the SES v1 API, or the AWS SDK — v0.3.0 uses the v2 REST API with hand-written SigV4 (no new dependency)
 - AWS credential chain (environment, `~/.aws` profiles, SSO, EC2/ECS instance roles) — the consumer supplies keys; revisit when a real need appears
-- Delegated (user) OAuth, token store, interactive consent — later milestones
+- Interactive consent and a token store — v0.4.0 accepts a refresh token the consumer obtained elsewhere, but the library runs no consent flow and stores no tokens
 - Attachments of 3 MB or more (upload session) — needs a draft-then-send flow and `Mail.ReadWrite`
 - HTML and text as two alternative parts on Graph — needs the MIME format; MVP sends HTML only
 - Queue integration, idempotency keys, expiry — the consumer wraps the mail in its own message
@@ -131,6 +147,7 @@ None until the next milestone is defined (`/gsd-new-milestone` writes a fresh `.
 | SES through the v2 REST API with hand-written SigV4 on the JDK; no AWS SDK, explicit credentials only (no credential chain), credentials and region in the opaque options map | Rule 0 and the Jackson-only jar; a REST call needs no vendor SDK | ✓ Good — accepted by real SES in the owner's live runs (2026-12-01, 2026-12-04); released in 0.3.0 |
 | SES 401 or 403 with no known error type maps to `AuthRequiredException`, not permanent | Almost always bad credentials or permissions, so "fix credentials" is the useful answer; deviates from SES-07's "other 4xx are permanent" for these two statuses only | ✓ Good — owner decision A3, Phase 10 UAT (2026-12-01); SES-07 wording aligned in Phase 11 |
 | Sample account file selects the transport with `transport=graph|ses` (exact, case-sensitive; absent means `graph`); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight | Typos surface before any send; keeps Graph account files unchanged | ✓ Accepted — Phase 11 UAT 6/6 exercised `transport=ses` and the Graph default (2026-12-02) |
+| Gmail transport authenticates with a Workspace service account (domain-wide delegation) and, optionally, a consumer-supplied refresh token; MIME is hand-written on the JDK | Matches the app-without-sign-in model and also covers personal Gmail; keeps the jar Jackson-only (Angus Mail stays tied to SMTP) | — Pending (v0.4.0) |
 | Helper content IDs compared case-insensitively, core IDs case-sensitively | The helper derives IDs from file names (`Logo.png` then `logo.png` gives `logo-2`); the core keeps the 0.2.0 behaviour | — Pending — revisit after a live test (05 IN-03) |
 
 ## Evolution
@@ -151,4 +168,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-04 after v0.3.0 milestone*
+*Last updated: 2026-12-04 after starting the v0.4.0 milestone*
