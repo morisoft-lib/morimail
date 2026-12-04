@@ -32,7 +32,7 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 
 ### Live test (TEST)
 
-- [ ] **TEST-05**: The owner has one command (`LiveGmailTest`, tag `live`, skipped without variables) that sends through both auth modes and prints one report-safe line per case: plain, umlaut, attachment, inline image, Bcc, a foreign From, a size ladder, and the error rows the owner can provoke (wrong secret, revoked refresh token, missing delegation)
+- [ ] **TEST-05**: The owner has one command (`LiveGmailTest`, tag `live`, skipped without variables) that sends through both auth modes and prints one report-safe line per case: plain, umlaut, attachment, inline image, Bcc, a foreign From, a size ladder, an optional blocked attachment type (behind its own variable), and the error rows the owner can provoke (wrong secret, revoked refresh token, missing delegation)
 - [ ] **TEST-06**: The live findings (Bcc stripped or not, From kept or rewritten, real size ceiling, `Message-ID`, error rows) are recorded and the mapping, limits and Bcc handling corrected before the sample and docs phases
 
 ### Serial-mail sample (CLI)
@@ -41,7 +41,7 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 - [ ] **CLI-23**: Pre-flight warns when a Gmail campaign has more than 500 rows (Gmail may accept and later drop mail over the daily quota)
 - [ ] **CLI-24**: Pre-flight fails in service-account mode when the account's from-address differs from the delegated mailbox
 - [ ] **CLI-25**: A `send` run, for any transport, stops with exit 3 after 3 consecutive rows that failed transiently after all retries
-- [ ] **CLI-26**: Example and dev Gmail account files ship, `.env.sample` has the Gmail variables, and `.gitignore` covers service-account and OAuth-client JSON key files and the dev Gmail account file (added before any such file can exist)
+- [ ] **CLI-26**: Example and dev Gmail account files ship, `.env.sample` has the Gmail variables, the dev file holds only `${NAME}` references and is tracked like the existing dev files, and `.gitignore` covers service-account and OAuth-client JSON key files (added before any such file can exist)
 
 ### Docs (DOCS)
 
@@ -72,12 +72,37 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| GAUTH-01 | Phase 13 | Pending |
+| GAUTH-02 | Phase 13 | Pending |
+| GAUTH-03 | Phase 13 | Pending |
+| GAUTH-04 | Phase 13 | Pending |
+| GAUTH-05 | Phase 13 | Pending |
+| MIME-01 | Phase 13 | Pending |
+| MIME-02 | Phase 13 | Pending |
+| MIME-03 | Phase 13 | Pending |
+| MIME-04 | Phase 13 | Pending |
+| GMAIL-01 | Phase 13 | Pending |
+| GMAIL-02 | Phase 13 | Pending |
+| GMAIL-03 | Phase 13 | Pending |
+| GMAIL-04 | Phase 13 | Pending |
+| GMAIL-05 | Phase 13 | Pending |
+| TEST-05 | Phase 13 | Pending |
+| TEST-06 | Phase 14 | Pending |
+| CLI-22 | Phase 14 | Pending |
+| CLI-23 | Phase 14 | Pending |
+| CLI-24 | Phase 14 | Pending |
+| CLI-25 | Phase 14 | Pending |
+| CLI-26 | Phase 14 | Pending |
+| DOCS-10 | Phase 15 | Pending |
+| DOCS-11 | Phase 15 | Pending |
+
+CLI-26 is closed in Phase 14, but its `.gitignore` part lands in Phase 13's first commit (before any key file can exist), and the `.env.sample` variables for `LiveGmailTest` land in Phase 13 with the live test.
 
 **Coverage:**
 - v0.4.0 requirements: 23 total
-- Mapped to phases: 0
-- Unmapped: 23 ⚠️
+- Mapped to phases: 23
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-04*
-*Last updated: 2026-12-04 after initial definition*
+*Last updated: 2026-12-04 after roadmap creation (traceability filled)*

@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v0.4.0
 milestone_name: Gmail Transport
 status: planning
-last_updated: "2026-12-04T12:52:10.923Z"
+last_updated: "2026-12-04T13:14:17.000Z"
 last_activity: 2026-12-04
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,18 +17,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-04 after the v0.3.0 milestone)
+See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 milestone)
 
-**Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app or through Amazon SES, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Planning the next milestone (v0.3.0 shipped and archived 2026-12-04)
+**Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, through Amazon SES, or (from 0.4.0) through the Gmail API, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
+**Current focus:** Phase 13, Gmail Transport and Google Tokens (ends at a hard stop for the owner's live test)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-04 — Milestone v0.4.0 started
+Phase: 13 of 13-15 (Gmail Transport and Google Tokens)
+Plan: — (not planned yet)
+Status: Ready to plan
+Last activity: 2026-12-04 — v0.4.0 roadmap created (Phases 13-15, 23/23 requirements mapped)
 
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -115,13 +116,14 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 
 - Release builds are scoped: `-Prelease ... -pl morimail,morimail-html -am` (D-20); the test-jar is reactor-only and never published.
 - `docs/release.md` deploys are guarded against `-SNAPSHOT` POMs; `main` is at `0.4.0-SNAPSHOT` after the 0.3.0 release.
-- Graph failure messages carry the HTTP status, code and request-id only; SES failure messages carry status, error type and request id only.
+- Graph failure messages carry the HTTP status, code and request-id only; SES failure messages carry status, error type and request id only. Gmail follows the same rule (status and allow-listed reason only).
 - Graph inline images use `isInline` plus a bare `contentId` (confirmed live, Phase 5 UAT).
 - The `cid:` pattern lives in the core and is copied into the sample (`Campaign`) and the helper (`HtmlImages`); each copy is pinned equal by a `cidPatternAgreesWithTheCore` test. A `cid:` id ends at `<`.
 - `morimail-html` depends on `morimail` in compile scope (G-07-2).
 - No new dependency for SES: SigV4 on JDK crypto, explicit credentials only, credentials and region in the opaque options map; SES v1 and the SMTP endpoint stay out.
 - SES 401/403 with no known error type maps to auth-required (decision A3); a type is dropped from a mapping set only with a cited source for its status.
-- Sample account files: `transport=graph|ses` (exact, absent means graph); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight (accepted in the Phase 11 UAT).
+- Sample account files: `transport=graph|ses` (exact, absent means graph); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight (accepted in the Phase 11 UAT). Phase 14 adds `gmail`.
+- [v0.4.0 roadmap]: Gmail sends by media upload (`uploadType=media`, `message/rfc822`), as GMAIL-01 states; this replaces the research default of a JSON `raw` body. Both Google token modes are one public class `GoogleCredentials` in package `google`. 400 `failedPrecondition` maps to sender-rejected (low confidence, settled live).
 
 ### Pending Todos
 
@@ -129,6 +131,9 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v0.4.0 roadmap]: HARD STOP after Phase 13. The owner runs `LiveGmailTest` for both auth modes; Phases 14 and 15 wait for the sanitised report (Bcc, From, size ladder, `Message-ID`, error rows). Bcc delivered as a header, a size-ladder failure or a blocked type refused by the API would each bring a future requirement forward (LATER-08, LATER-06, LATER-07), as an owner decision.
+- [v0.4.0 roadmap]: CLI-26 asks for a dev Gmail account file that both ships and is git-ignored. Roadmap default (correctable): tracked with `${NAME}` references only, like the existing dev files; `.gitignore` covers the Google JSON key files. Owner to confirm, then align CLI-26's wording.
+- [v0.4.0 roadmap]: `LiveGmailTest` (TEST-05) has no blocked-attachment-type case, so LATER-07 would have no evidence. Recommendation: one optional case behind its own variable.
 - [Phase 12]: UAT 3/3 passed on 2026-12-04 (owner followed docs/ses-setup.md live from an empty AWS account). Re-review IN-01 (planning IDs in public comments) fixed repo-wide in quick task 261204-abq. Still unconfirmed live for SES: 40,000,000-byte boundary, AccessDeniedException, throttling and Retry-After, temporary credentials, production access.
 - [Phase 11]: Review findings triaged on 2026-12-02 in quick task 261202-awq (11-REVIEW-DISPOSITION.md): IN-01 to IN-03 fixed; WR-01 (a `${NAME}` in a key of the other transport still fails pre-flight) and WR-02 (a timeout after SES received the request is retried, so a mail can go out twice) accepted as documented. Security audit done (11-SECURITY.md: verified, 0 open threats).
 - [Phase 10]: Owner's `LiveSesTest` run on 2026-12-01 (the hard-stop report, now delivered; details in 10-UAT.md): plain, umlaut, PDF and inline sends accepted; wrong secret -> 403 `InvalidSignatureException` -> auth-required; unverified sender -> 400 `MessageRejected` -> permanent; request id arrives in `x-amzn-RequestId`; a 29,980,000-byte attachment was accepted in about 1 s. Still unconfirmed live: `SignatureDoesNotMatch`, throttling, the 40,000,000-byte boundary, `AccessDeniedException`. Applied in Phase 11 (recorded in 11-LIVE-FINDINGS.md; SES-07 aligned with decision A3); the unconfirmed rows feed Phase 12's live-status column.
@@ -147,6 +152,7 @@ None yet.
 - Phase 7 added: HTML Image Helper Module (morimail-html, spec §10.4), owner request 2026-11-22; former Phase 7 Docs and Release Readiness renumbered to 8
 - Phase 9 added: v0.2.0 tech debt cleanup (gaps from the v0.2.0 milestone audit)
 - v0.3.0 roadmap created 2026-11-30: Phase 10 SES Transport, Phase 11 Live Findings and SES in the Serial-Mail Sample, Phase 12 SES Docs; hard stop after Phase 10
+- v0.4.0 roadmap created 2026-12-04: Phase 13 Gmail Transport and Google Tokens, Phase 14 Live Findings and Gmail in the Serial-Mail Sample, Phase 15 Gmail Docs; hard stop after Phase 13
 
 ## Deferred Items
 
@@ -160,10 +166,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-04
-Stopped at: Milestone v0.3.0 completed and archived
+Stopped at: v0.4.0 roadmap created, awaiting owner approval
 Resume file: None
 
 ## Operator Next Steps
 
-
-- Start the next milestone with /gsd-new-milestone
+- Approve the v0.4.0 roadmap, then start Phase 13 with /gsd-discuss-phase 13
