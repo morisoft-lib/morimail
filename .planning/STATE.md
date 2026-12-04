@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Amazon SES Support
 status: Awaiting next milestone
-stopped_at: Phase 12 complete — all phases complete
+stopped_at: Milestone v0.3.0 completed and archived
 last_updated: "2026-12-04T10:05:22.098Z"
 last_activity: 2026-12-04
 last_activity_desc: Milestone v0.3.0 completed and archived
@@ -21,10 +21,10 @@ current_phase: 12
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-04 after Phase 12)
+See: .planning/PROJECT.md (updated 2026-12-04 after the v0.3.0 milestone)
 
-**Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** v0.3.0 complete — milestone close
+**Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app or through Amazon SES, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
+**Current focus:** Planning the next milestone (v0.3.0 shipped and archived 2026-12-04)
 
 ## Current Position
 
@@ -114,29 +114,21 @@ Last activity: 2026-12-04 — Milestone v0.3.0 completed and archived
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-v0.1.0 and v0.2.0 decisions are archived in milestones/v0.1.0-ROADMAP.md, milestones/v0.2.0-ROADMAP.md, the phase files in milestones/v0.1.0-phases/ and milestones/v0.2.0-phases/, and the PROJECT.md Key Decisions table. Ones that still affect future work:
+v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, the phase files in milestones/v0.*-phases/, and the PROJECT.md Key Decisions table. Ones that still affect future work:
 
 - Release builds are scoped: `-Prelease ... -pl morimail,morimail-html -am` (D-20); the test-jar is reactor-only and never published.
-- Graph failure messages carry the HTTP status, code and request-id only.
+- `docs/release.md` deploys are guarded against `-SNAPSHOT` POMs; `main` is at `0.4.0-SNAPSHOT` after the 0.3.0 release.
+- Graph failure messages carry the HTTP status, code and request-id only; SES failure messages carry status, error type and request id only.
 - Graph inline images use `isInline` plus a bare `contentId` (confirmed live, Phase 5 UAT).
 - The `cid:` pattern lives in the core and is copied into the sample (`Campaign`) and the helper (`HtmlImages`); each copy is pinned equal by a `cidPatternAgreesWithTheCore` test. A `cid:` id ends at `<`.
 - `morimail-html` depends on `morimail` in compile scope (G-07-2).
-- `docs/release.md` deploys are guarded against `-SNAPSHOT` POMs; `main` is at `0.3.0-SNAPSHOT` and Phase 9 work ships with 0.3.0.
-- [v0.3.0 start]: No new dependency (no AWS SDK, no Angus Mail). Credentials are explicit only and travel with the region in the opaque transport options map (no `TokenProvider`, no new interface). SES v1 and the SES SMTP endpoint stay out.
-- [v0.3.0 requirements]: REQUIREMENTS.md defaults 1-8 accepted by the owner on 2026-11-30, all correctable after the live test (AccessDenied → sender-rejected, MessageRejected → permanent by name, throttling → transient by name, blocked extensions in `validate`, public `baseUrl`, HTTP/1.1 forced, literal `accessKeyId` in the sample with secrets by environment variable name, hard stop after the transport phase).
-- [v0.3.0 roadmap]: Three phases (coarse). The research's signer, provider and transport phases are merged into Phase 10. TEST-04 closes in Phase 11 after the live run. Phase 10 writes `LiveSesTest`.
-- [Phase 11]: 11-01: the live SES run needs no mapping or limit change; findings recorded row by row in 11-LIVE-FINDINGS.md, SES-07 aligned with A3, SesTransport changed in comments only
-- [Phase 11]: 11-02: sessionTokenEnv key absent means no token; key present but naming an unset or empty variable fails pre-flight (open for the owner to confirm)
-- [Phase 11]: 11-02: transport values matched exactly (graph, ses); anything else, including SES in capitals, stops pre-flight with a value-free message
-- [Phase 11]: 11-03: both SES account files ship sessionTokenEnv commented out (a present key with an empty variable fails pre-flight); alternative: empty token variable counts as no token (one line in SerialMail.sesMailer)
-- [Phase 11]: 11-03: .env.sample SES lines are empty, six commented example lines, hint only for the secret and the session token (D-13 reading, owner may correct)
-- [Phase 12]: 12-01: SES in spec 10.5 uses #### subheadings; the full error table lives in the spec only and architecture.md links to it; deviations from the AWS docs are a one-line list in 10.5 plus evidence in architecture.md
-- [Phase 12]: 12-02: The SES guide works on the shipped account-ses.properties (not a Graph account.properties with transport changed); --rate 60 equals the sandbox rate of 1 message per second
-- [Phase 12]: README: ## Amazon SES sits after Quick start; SesQuickStart is a full class compiled with javac --release 17; morimail-html block also at 0.3.0
+- No new dependency for SES: SigV4 on JDK crypto, explicit credentials only, credentials and region in the opaque options map; SES v1 and the SMTP endpoint stay out.
+- SES 401/403 with no known error type maps to auth-required (decision A3); a type is dropped from a mapping set only with a cited source for its status.
+- Sample account files: `transport=graph|ses` (exact, absent means graph); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight (accepted in the Phase 11 UAT).
 
 ### Pending Todos
 
-None yet.
+- 2026-12-04-review-info-followups.md: two review items from the v0.3.0 close re-verification (SignatureDoesNotMatch wording vs. a 400 answer; WireMock comment in the parent POM). Size: fast. Re-open trigger: first task of the next milestone.
 
 ### Blockers/Concerns
 
@@ -170,7 +162,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-04
-Stopped at: Phase 12 complete — all phases complete
+Stopped at: Milestone v0.3.0 completed and archived
 Resume file: None
 
 ## Operator Next Steps
