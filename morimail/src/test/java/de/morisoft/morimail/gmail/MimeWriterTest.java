@@ -1,19 +1,31 @@
 package de.morisoft.morimail.gmail;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.morisoft.morimail.Attachment;
+import de.morisoft.morimail.InvalidMailException;
 import de.morisoft.morimail.MailAddress;
 import de.morisoft.morimail.MailMessage;
 import de.morisoft.morimail.test.EncodedWordCases;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Writes messages with {@link MimeWriter} and reads them back with the strict, independent {@link MimeReader}. */
 class MimeWriterTest {
+
+    private static final byte[] CRLF = {'\r', '\n'};
+
+    @TempDir
+    Path dir;
 
     static final Instant NOW = Instant.parse("2026-12-04T09:05:00Z");
     static final MailAddress FROM = MailAddress.of("newsletter@example.com", "Newsletter Team");
@@ -200,5 +212,157 @@ class MimeWriterTest {
             assertThat(MimeWriter.encodedWords(row.text())).isEqualTo(row.words());
         }
         assertThat(MimeWriter.encodedWords("")).isEmpty();
+    }
+
+    static byte[] bytes(int size) {
+        byte[] bytes = new byte[size];
+        for (int i = 0; i < size; i++) {
+            bytes[i] = (byte) (i * 31 + 7);
+        }
+        return bytes;
+    }
+
+    Attachment file(String name, String type, byte[] content, String contentId) throws Exception {
+        Path path = Files.createTempFile(dir, "attachment", ".bin");
+        Files.write(path, content);
+        return new Attachment(name, type, path, contentId);
+    }
+
+    MailMessage withFiles(String html, String text, Attachment... attachments) {
+        return new MailMessage(FROM, List.of(MailAddress.of("anna@example.org")), List.of(), List.of(), null,
+                "Hi", html, text, List.of(attachments));
+    }
+
+    @Test
+    void fullCaseNestsMixedRelatedAlternative() throws Exception {
+        byte[] png = bytes(300);
+        byte[] pdf = bytes(5000);
+        MailMessage message = withFiles("<img src=\"cid:logo\">", "Hello",
+                file("logo.png", "image/png", png, "logo"), file("info.pdf", "application/pdf", pdf, null));
+
+        MimeReader.Part mixed = MimeReader.parse(MimeWriter.write(message, NOW));
+
+        assertThat(mixed.contentType()).isEqualTo("multipart/mixed");
+        assertThat(mixed.children()).hasSize(2);
+        MimeReader.Part related = mixed.children().get(0);
+        assertThat(related.contentType()).isEqualTo("multipart/related");
+        assertThat(related.parameters()).containsEntry("type", "multipart/alternative");
+        assertThat(related.children()).hasSize(2);
+        MimeReader.Part alternative = related.children().get(0);
+        assertThat(alternative.contentType()).isEqualTo("multipart/alternative");
+        assertThat(alternative.children()).extracting(MimeReader.Part::contentType)
+                .containsExactly("text/plain", "text/html");
+        assertThat(alternative.children().get(0).text()).isEqualTo("Hello");
+        assertThat(alternative.children().get(1).text()).isEqualTo("<img src=\"cid:logo\">");
+        MimeReader.Part image = related.children().get(1);
+        assertThat(image.contentType()).isEqualTo("image/png");
+        assertThat(image.header("Content-ID")).isEqualTo("<logo>");
+        assertThat(image.disposition()).isEqualTo("inline");
+        assertThat(image.body()).isEqualTo(png);
+        MimeReader.Part attachment = mixed.children().get(1);
+        assertThat(attachment.contentType()).isEqualTo("application/pdf");
+        assertThat(attachment.disposition()).isEqualTo("attachment");
+        assertThat(attachment.header("Content-ID")).isNull();
+        assertThat(attachment.parameters()).containsEntry("filename", "info.pdf").containsEntry("name", "info.pdf");
+        assertThat(attachment.body()).isEqualTo(pdf);
+    }
+
+    @Test
+    void levelsOnlyWithMoreThanOneChild() throws Exception {
+        MimeReader.Part inline = MimeReader.parse(MimeWriter.write(withFiles("<img src=\"cid:a\">", null,
+                file("a.png", "image/png", bytes(10), "a")), NOW));
+        assertThat(inline.contentType()).isEqualTo("multipart/related");
+        assertThat(inline.parameters()).containsEntry("type", "text/html");
+        assertThat(inline.children()).extracting(MimeReader.Part::contentType).containsExactly("text/html", "image/png");
+
+        MimeReader.Part mixed = MimeReader.parse(MimeWriter.write(withFiles(null, "Hello",
+                file("a.pdf", "application/pdf", bytes(10), null)), NOW));
+        assertThat(mixed.contentType()).isEqualTo("multipart/mixed");
+        assertThat(mixed.children()).extracting(MimeReader.Part::contentType)
+                .containsExactly("text/plain", "application/pdf");
+    }
+
+    @Test
+    void asciiFileNameIsQuoted() throws Exception {
+        String name = "we\"ird\\name.pdf";
+
+        byte[] written = MimeWriter.write(withFiles(null, "Hello", file(name, "application/pdf", bytes(3), null)), NOW);
+
+        assertThat(raw(written)).contains("filename=\"we\\\"ird\\\\name.pdf\"");
+        MimeReader.Part attachment = MimeReader.parse(written).children().get(1);
+        assertThat(attachment.parameters()).containsEntry("filename", name).containsEntry("name", name);
+    }
+
+    @Test
+    void nonAsciiFileNameUsesRfc8187() throws Exception {
+        String name = "Übersicht Q3 *final*~.pdf";
+        String encoded = "UTF-8''%C3%9Cbersicht%20Q3%20%2Afinal%2A~.pdf";
+
+        byte[] written = MimeWriter.write(withFiles(null, "Hello", file(name, "application/pdf", bytes(3), null)), NOW);
+
+        MimeReader.Part attachment = MimeReader.parse(written).children().get(1);
+        assertThat(attachment.header("Content-Disposition")).isEqualTo("attachment; filename*=" + encoded);
+        assertThat(attachment.header("Content-Type")).isEqualTo("application/pdf; name*=" + encoded);
+        assertThat(attachment.parameters()).containsEntry("filename", name).containsEntry("name", name);
+        assertThat(raw(written)).doesNotContain("filename=\"");
+    }
+
+    @Test
+    void emptyAttachmentIsAPartWithAnEmptyBody() throws Exception {
+        MimeReader.Part mixed = MimeReader.parse(MimeWriter.write(withFiles(null, "Hello",
+                file("empty.txt", "text/plain", new byte[0], null),
+                file("after.bin", "application/octet-stream", bytes(5), null)), NOW));
+
+        assertThat(mixed.children()).hasSize(3);
+        assertThat(mixed.children().get(1).body()).isEmpty();
+        assertThat(mixed.children().get(1).parameters()).containsEntry("filename", "empty.txt");
+        assertThat(mixed.children().get(2).body()).isEqualTo(bytes(5));
+    }
+
+    @Test
+    void base64LengthMatchesTheEncoder() {
+        assertThat(MimeWriter.base64Length(0)).isZero();
+        List<Integer> sizes = new ArrayList<>();
+        for (int i = 1; i <= 1000; i++) {
+            sizes.add(i);
+        }
+        sizes.add(100_000);
+        for (int size : sizes) {
+            long expected = Base64.getMimeEncoder(76, CRLF).encode(new byte[size]).length + 2;
+            assertThat(MimeWriter.base64Length(size)).as("size %d", size).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void fileBodyLengthIsBase64Length() throws Exception {
+        int[] sizes = {1, 57, 58, 1000, 100_000};
+        List<Attachment> real = new ArrayList<>();
+        List<Attachment> empty = new ArrayList<>();
+        long expected = 0;
+        for (int i = 0; i < sizes.length; i++) {
+            String id = i == 0 ? "logo" : null;
+            String type = i == 0 ? "image/png" : "application/octet-stream";
+            real.add(file("f" + i + ".bin", type, bytes(sizes[i]), id));
+            empty.add(file("f" + i + ".bin", type, new byte[0], id));
+            expected += MimeWriter.base64Length(sizes[i]);
+        }
+        MailMessage withReal = new MailMessage(FROM, List.of(MailAddress.of("anna@example.org")), List.of(),
+                List.of(), null, "Hi", "<img src=\"cid:logo\">", "Hello", real);
+        MailMessage withEmpty = new MailMessage(FROM, List.of(MailAddress.of("anna@example.org")), List.of(),
+                List.of(), null, "Hi", "<img src=\"cid:logo\">", "Hello", empty);
+
+        long difference = MimeWriter.write(withReal, NOW).length - MimeWriter.write(withEmpty, NOW).length;
+
+        assertThat(difference).isEqualTo(expected);
+    }
+
+    @Test
+    void unreadableAttachmentNamesTheFile() throws Exception {
+        Attachment gone = file("gone.pdf", "application/pdf", bytes(3), null);
+        Files.delete(gone.file());
+
+        assertThatThrownBy(() -> MimeWriter.write(withFiles(null, "Hello", gone), NOW))
+                .isInstanceOf(InvalidMailException.class)
+                .hasMessage("attachment gone.pdf cannot be read");
     }
 }
