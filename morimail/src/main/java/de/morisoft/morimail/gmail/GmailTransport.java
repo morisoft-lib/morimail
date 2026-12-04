@@ -1,5 +1,7 @@
 package de.morisoft.morimail.gmail;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import de.morisoft.morimail.Attachment;
 import de.morisoft.morimail.AuthRequiredException;
 import de.morisoft.morimail.InvalidMailException;
@@ -7,6 +9,7 @@ import de.morisoft.morimail.MailException;
 import de.morisoft.morimail.MailMessage;
 import de.morisoft.morimail.MailTransport;
 import de.morisoft.morimail.PermanentMailException;
+import de.morisoft.morimail.SenderRejectedException;
 import de.morisoft.morimail.TokenProvider;
 import de.morisoft.morimail.TransientMailException;
 import java.io.IOException;
@@ -20,13 +23,31 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * Sends one message through the Gmail {@code users.messages.send} call, as a media upload of the
  * finished RFC 5322 message. The configuration is fixed after construction and there is no other
  * state, so one instance with its one {@link HttpClient} is safe for concurrent use by several
- * threads. The transport sends once and never logs.
+ * threads. The transport never logs.
+ *
+ * <p>It sends once, except that an answer 401 makes it ask the token provider for a fresh token and
+ * send the same bytes one more time. A failed answer becomes an exception by its HTTP status, the
+ * {@code reason} of the first entry of {@code error.errors} and {@code error.status}; the free text
+ * of the answer is never read, because it can name addresses.
+ *
+ * <ul>
+ *   <li>429 and every 5xx status: transient, with the {@code Retry-After} seconds when the header
+ *       has them.
+ *   <li>403 with the reason {@code rateLimitExceeded}, {@code userRateLimitExceeded} or
+ *       {@code dailyLimitExceeded}: transient, the same way.
+ *   <li>Any other 403, and a 401 that comes again after the fresh token: auth-required.
+ *   <li>400 with the reason {@code failedPrecondition} or the status {@code FAILED_PRECONDITION}:
+ *       sender-rejected.
+ *   <li>Everything else, 408 and redirects included: permanent. Redirects are never followed.
+ *   <li>No answer (an I/O error or the timeout): transient.
+ * </ul>
  */
 final class GmailTransport implements MailTransport {
 
@@ -48,6 +69,10 @@ final class GmailTransport implements MailTransport {
     static final long MAX_MESSAGE_BYTES = 36_700_160L;
 
     private static final Pattern SECONDS = Pattern.compile("[0-9]{1,9}");
+    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
+    private static final Set<String> QUOTA_REASONS =
+            Set.of("rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final URI uri;
     private final TokenProvider auth;
@@ -109,6 +134,11 @@ final class GmailTransport implements MailTransport {
         byte[] body = MimeWriter.write(m, Instant.now());
         String token = requireToken(auth.accessToken(SCOPE));
         HttpResponse<byte[]> response = post(token, body);
+        if (response.statusCode() == 401) {
+            // The one retry the library makes: the token may have expired or been revoked.
+            token = requireToken(auth.freshAccessToken(SCOPE, token));
+            response = post(token, body);
+        }
         int status = response.statusCode();
         if (status >= 200 && status <= 299) {
             return;
@@ -149,16 +179,44 @@ final class GmailTransport implements MailTransport {
         }
     }
 
+    /**
+     * Maps the answer of a failed call (a 401 reaches this only after the one retry). The message holds
+     * the HTTP status and the two identifiers only, each kept when it is letters, digits and
+     * underscores (at most 64, starting with a letter) and shown as "-" otherwise.
+     */
     private static MailException failure(HttpResponse<byte[]> r) {
         int status = r.statusCode();
-        String message = "Gmail send failed: HTTP " + status;
-        if (status == 429 || status >= 500 && status <= 599) {
+        String reason = null;
+        String code = null;
+        try {
+            JsonNode error = MAPPER.readTree(r.body()).get("error");
+            if (error != null && error.isObject()) {
+                JsonNode errors = error.get("errors");
+                if (errors != null && errors.isArray() && !errors.isEmpty()) {
+                    reason = identifier(errors.get(0).get("reason"));
+                }
+                code = identifier(error.get("status"));
+            }
+        } catch (IOException | RuntimeException e) {
+            // Not JSON, or not the expected shape: the identifiers stay empty.
+        }
+        String message = "Gmail send failed: HTTP " + status + ", reason " + (reason == null ? "-" : reason)
+                + ", status " + (code == null ? "-" : code);
+        if (status == 429 || status >= 500 && status <= 599 || status == 403 && reason != null && QUOTA_REASONS.contains(reason)) {
             return new TransientMailException(message, retryAfter(r.headers()));
         }
         if (status == 401 || status == 403) {
             return new AuthRequiredException(message);
         }
+        if (status == 400 && ("failedPrecondition".equals(reason) || "FAILED_PRECONDITION".equals(code))) {
+            return new SenderRejectedException(message);
+        }
         return new PermanentMailException(message);
+    }
+
+    /** The text of a JSON string that is an identifier, or null. */
+    private static String identifier(JsonNode node) {
+        return node != null && node.isTextual() && IDENTIFIER.matcher(node.asText()).matches() ? node.asText() : null;
     }
 
     /** The {@code Retry-After} header as a delay in seconds, or null when absent or not a number of seconds. */
