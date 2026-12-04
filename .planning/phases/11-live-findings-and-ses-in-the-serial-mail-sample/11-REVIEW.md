@@ -1,65 +1,71 @@
 ---
 phase: 11-live-findings-and-ses-in-the-serial-mail-sample
-reviewed: 2026-12-02T00:00:00Z
+reviewed: 2026-12-04T00:00:00Z
 depth: standard
-files_reviewed: 5
+files_reviewed: 22
 files_reviewed_list:
-  - .env.sample
-  - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/AccountFile.java
+  - .github/workflows/ci.yml
+  - docs/architecture.md
+  - docs/ses-setup.md
+  - docs/spec.md
+  - morimail-html/pom.xml
+  - morimail-html/src/main/java/de/morisoft/morimail/html/HtmlImages.java
+  - morimail-html/src/test/java/de/morisoft/morimail/html/HtmlImagesDataUriTest.java
+  - morimail-html/src/test/java/de/morisoft/morimail/html/HtmlImagesTest.java
+  - morimail-sample-serial/pom.xml
+  - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/Campaign.java
   - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SendCommand.java
   - morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SerialMail.java
+  - morimail-sample-serial/src/test/java/de/morisoft/morimail/sample/GraphEndToEndTest.java
+  - morimail-sample-serial/src/test/java/de/morisoft/morimail/sample/SendCommandHelpTest.java
+  - morimail-sample-serial/src/test/java/de/morisoft/morimail/sample/SesEndToEndTest.java
+  - morimail/pom.xml
   - morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java
+  - morimail/src/main/java/de/morisoft/morimail/ses/SesTransportProvider.java
+  - morimail/src/test/java/de/morisoft/morimail/MailBuilderTest.java
+  - morimail/src/test/java/de/morisoft/morimail/ses/SesErrorMappingTest.java
+  - morimail/src/test/java/de/morisoft/morimail/ses/SigV4Test.java
+  - pom.xml
 findings:
   critical: 0
   warning: 0
-  info: 3
-  total: 3
-  necessity: 1
+  info: 2
+  total: 2
 status: issues_found
 ---
 
 # Phase 11: Code Review Report
 
-**Reviewed:** 2026-12-02
+**Reviewed:** 2026-12-04
 **Depth:** standard
-**Files Reviewed:** 5
+**Files Reviewed:** 22
 **Status:** issues_found
 
 ## Summary
 
-Incremental re-review of the change since 6f7d8b5 (16 insertions, 5 deletions), with each file read in full. The change adds `-h/--help` (`usageHelp = true`) to `SerialMail` and `SendCommand`, rewrites the SES error-table comment, adjusts the `AccountFile` Javadoc and changes one `.env.sample` hint. Every code path in the diff checks out:
+The changes since d5a9ebe are nearly all comments and documentation (planning IDs removed from source comments, doc wording, the 0.4.0-SNAPSHOT bump). Two changes touch behavior or contract text, and I checked both against the code.
 
-- **Help options:** picocli skips required-option validation for `usageHelp` options, so `send --help` works without `--account` and `--campaign`. `SendCommandHelpTest` covers both `send --help` and `--help` (exit 0, usage on stdout, stderr empty). `-h` clashes with no existing option.
-- **`.env.sample` hint:** `docs/ses-setup.md` exists, and its step 4 covers the IAM user and the access key (sub-steps (b) and (c)). The reference resolves.
-- **`AccountFile` Javadoc:** it now matches the code. `read` calls `value(...)` for every key, so `${NAME}` references of the other transport are still expanded, and an unset variable still returns null. This closes the documentation half of the earlier WR-01. The behavior is unchanged and is now stated, not hidden.
-- **`SesTransport`:** the diff is comment-only. The error sets are unchanged and still match `SesErrorMappingTest`.
-- **Earlier WR-02 (SES retry after an ambiguous network failure):** the code is unchanged (`SesTransport.java:379-381` still reports an I/O failure as transient). `docs/ses-setup.md:155` and `:245` now state the at-least-once behavior. I treat it as a documented trade-off and raise nothing new.
+- **SesTransport error table.** `SignatureDoesNotMatch` was dropped from `AUTH_TYPES`. A 401 or 403 still maps to `AuthRequiredException` through the status rule in `failure()`, and the new test row covers the 403 case.
+- **Help text and docs.** The dry-run help text and `docs/ses-setup.md` match the code in `SendCommand`. A dry run builds no mailer (`accountOk && !dryRun`), and a real run builds the mailer and calls `mailer.validate` in pre-flight, which exits 2. The `baseUrl` text in `SesTransportProvider`, `docs/spec.md` and `docs/architecture.md` also matches the code. The regex refuses `//` and `.` or `..` segments, and `SesTransport.endpointOf` drops one trailing slash. The sample's account file really has no `baseUrl` key.
 
-No bugs, security issues or secrets found. Three minor items remain.
+I found no bugs or security issues. A grep over source, POM and doc files for leftover planning IDs (D-nn, CLI-nn, SES-nn, WR-nn) found none. The `A1`..`A8` labels in `docs/architecture.md` are defined on that page, so they are fine. I could not check the claims that rest on external AWS pages or the owner's live run (2026-12-04). Those need no review here.
 
 ## Info
 
-### IN-01: Speculative SES error names are kept "as a precaution"
+### IN-01: Parent POM comment lists the wrong users of WireMock
 
-**Category:** necessity
-**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:87-93`
-**Issue:** The new comment says `SignatureDoesNotMatch` and `IncompleteSignatureException` are not on the AWS pages and were not seen live, and that they are "kept as a precaution". That means there is no evidence either name is ever returned by SES. The repo shows no live occurrence either: the only observed signature error is `InvalidSignatureException`, from the 2026-12-01 live run. A wrong secret is already mapped to auth-required through that name, and an unknown name presumably falls through to a default mapping, so removing the two names would not lose the main case. This rests on judgment. `SignatureDoesNotMatch` is a real SigV4 error name in other AWS services, so it may be harmless. Rule 0 ("build less") argues for dropping names with no evidence, or for confirming them in the owner's next live run.
-**Fix:** Keep the names only if the owner wants the precaution. Otherwise delete the two entries from `AUTH_TYPES` together with their `Arguments.of` rows at `SesErrorMappingTest.java:117,119`.
+**File:** `pom.xml:86`
+**Issue:** The new comment says WireMock is declared "only by the modules that use them (WireMock: library tests, picocli: sample)". `wiremock` is declared in three modules: `morimail`, `morimail-html` and `morimail-sample-serial` (`GraphEndToEndTest` and `SesEndToEndTest` use it). The comment is inaccurate in a rewrite whose purpose was to make it correct.
+**Fix:** Say "WireMock: the module tests, picocli: the sample", or drop the parenthesis.
 
-### IN-02: The signature-name comment counts are hard to follow
+### IN-02: Dropping `SignatureDoesNotMatch` changes behavior for non-401/403 statuses, and the docs say it does not
 
-**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:82-88`
-**Issue:** The comment says "except for three signature names" and then "Where the four signature names come from". Both counts are correct (four names, three of them off-page), but a reader has to work this out. The comment also holds dated facts (live run of 2026-12-01) that will go stale.
-**Fix:** Say it once, for example: "Four signature names are in the table; only IncompleteSignature is on the AWS pages."
-
-### IN-03: The `help` fields are written by picocli and never read
-
-**File:** `morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SerialMail.java:26-27`, `morimail-sample-serial/src/main/java/de/morisoft/morimail/sample/SendCommand.java:60-61`
-**Issue:** `boolean help` exists only so picocli has a field to bind. In `SerialMail` it sits above the static constants, which breaks the usual order of constants, then fields. Both fields are package-private and unread, so a lint pass may flag them. This is picocli's documented pattern, so it is not a defect.
-**Fix:** Optional: move the `SerialMail` field below the constants and add a short comment such as `// set by picocli for --help; never read`.
+**File:** `morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java:90-95` (also `docs/architecture.md:103`, `docs/spec.md` error table note)
+**Issue:** The comment and docs say a 403 without a known type is auth-required "with the same message, so nothing changes for a caller". That holds only when the status is 401 or 403. If an intermediary or a regional endpoint answers `SignatureDoesNotMatch` with HTTP 400 (the situation the entry for `IncompleteSignatureException` is kept for), `failure()` now returns `PermanentMailException`. Before this change it returned `AuthRequiredException`. A caller that stops on `AuthRequiredException` would then keep retrying with a bad secret. `SesErrorMappingTest` pins only the 403 case. The change rests on one doc page and was never seen live.
+**Fix:** Either keep the name in `AUTH_TYPES` as the earlier precaution (one string, no cost), or add a test row `typed(400, "SignatureDoesNotMatch")` that pins the intended permanent result. State "for HTTP 401 and 403" in the comment and docs instead of "nothing changes".
 
 ---
 
-_Reviewed: 2026-12-02_
+_Reviewed: 2026-12-04_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
