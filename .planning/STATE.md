@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 milestone: v0.3.0
-milestone_name: Amazon SES Support
 status: Awaiting next milestone
 stopped_at: Milestone v0.3.0 completed and archived
-last_updated: "2026-12-04T10:05:22.098Z"
+last_updated: "2026-12-04T12:42:34.804Z"
 last_activity: 2026-12-04
 last_activity_desc: Milestone v0.3.0 completed and archived
-state_head: f23d356e448cc1442fa99440099c6f8e35444fb6
+state_head: cd0d02be708c9775dba83c612bd7668b64eec5c5
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 10
   completed_plans: 10
   percent: 100
+milestone_name: Amazon SES Support
 current_phase: 12
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after the v0.3.0 milestone)
 Phase: Milestone v0.3.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-04 — Milestone v0.3.0 completed and archived
+Last activity: 2026-12-04 - Completed quick task 261204-h99: restore SignatureDoesNotMatch in SES AUTH_TYPES; reword WireMock POM comment
 
 ## Performance Metrics
 
@@ -143,6 +143,7 @@ None yet.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 261204-h99 | Fix the two deferred review items: restore SignatureDoesNotMatch in SES AUTH_TYPES; reword WireMock POM comment | 2026-12-04 | cd0d02b | [261204-h99-fix-the-two-deferred-review-items-restor](./quick/261204-h99-fix-the-two-deferred-review-items-restor/) |
 
 ### Roadmap Evolution
 
