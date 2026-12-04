@@ -510,25 +510,27 @@ All read raw on 2026-12-04.
 | A8 | Normalising text and HTML bodies to CRLF before base64 is harmless and slightly more correct [ASSUMED; RFC 2045 s6.5 mentions canonical CRLF form for text] | Pattern 3 | None found; remove if a test shows a problem |
 | A9 | A 34 MB body sent over HTTP/1.1 with the JDK client under a 30 s request timeout needs about 9 Mbit/s uplink (computed) | Pitfall 6 | A slow uplink gives false ladder failures; the line shows `HttpTimeoutException` |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **D-04 size constant: the "page" gives no figure.**
+All five were closed before planning (owner answers of 2026-12-04, recorded in 13-CONTEXT.md under "Settled after research") or by a planning choice; each item names what closed it.
+
+1. **D-04 size constant: the "page" gives no figure.** RESOLVED by CONTEXT D-04b: `MAX_MESSAGE_BYTES = 36,700,160` (35 MiB) from the discovery document, revision 20261201, cited in the code and in `docs/architecture.md` (Plans 13-03 and 13-04).
    - What we know: the send reference page has no size; the discovery document says `maxSize` `36700160` and `accept` `["message/*"]`. Gmail's own mail limit is 25 MB before encoding (Workspace page).
    - What's unclear: whether the owner accepts the discovery document as "the current Google page" for D-04. D-04 itself says to stop and ask when the page is unclear.
    - Recommendation: ask once at plan approval, batched with the other open items, with the recommended answer **"use `MAX_MESSAGE_BYTES = 36_700_160L` (35 MiB), comment cites the discovery document and 2026-12-04"**. Low stakes, reversible; the live ladder corrects it in Phase 14. If the owner prefers 25 MB, the plan changes one constant and the ladder text.
 
-2. **MIME nesting for text + HTML + inline images.**
+2. **MIME nesting for text + HTML + inline images.** RESOLVED by CONTEXT D-09: `multipart/mixed` > `multipart/related` > `multipart/alternative`, a level only with more than one child (Plan 13-01).
    - What we know: both nestings are valid; research files disagree (STACK/PITFALLS: related wraps alternative; ARCHITECTURE: alternative wraps related).
    - Recommendation: `mixed > related > alternative` (uniform bottom-up wrap, simplest). The inline-image live case is the arbiter; correct in Phase 14 if a client misrenders. One method.
 
-3. **Ladder steps (D-04a) cannot separate the two limits.**
+3. **Ladder steps (D-04a) cannot separate the two limits.** RESOLVED by CONTEXT D-04c: one more optional step at about 36 MB encoded (Plan 13-04).
    - What we know: 25 MB raw is about 34.2 MB encoded, so the 34 MB step lands just under both Gmail's 25 MB and the 35 MiB media ceiling.
    - Recommendation: keep 5, 15, 25, 34 and add one step at about 36 MB encoded (about 26.3 MB raw, above Gmail's 25 MB but under 35 MiB; 36,000,000 is below the 36,700,160 constant so `validate` lets it through). An accept or reject at 36 MB tells the owner which limit binds. Low stakes; the executor can add it without asking.
 
-4. **Does `LiveGmailTest` need a timeout seam for the ladder?**
+4. **Does `LiveGmailTest` need a timeout seam for the ladder?** RESOLVED by the Rule 0 choice in Plan 13-04: no timeout seam or option; each ladder line prints the elapsed seconds and a timeout shows as `no response (HttpTimeoutException)`.
    - Recommendation: no (Rule 0). The line prints elapsed seconds and the exception name, so a timeout is recognisable.
 
-5. **File-name cap in `validate`.**
+5. **File-name cap in `validate`.** RESOLVED by CONTEXT D-10: a written file-name parameter over 900 characters is refused as permanent, no RFC 2231 continuations (Plan 13-01 `checkWritable`, reached from `validate` in Plan 13-03).
    - What we know: an RFC 2231 value cannot be folded without continuations; 255 non-ASCII characters can percent-encode to more than 998 characters.
    - Recommendation: reject when the written parameter value would exceed 900 characters; name the file and the limit in the message.
 
