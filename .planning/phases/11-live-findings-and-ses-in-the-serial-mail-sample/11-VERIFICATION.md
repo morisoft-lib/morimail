@@ -1,6 +1,6 @@
 ---
 phase: 11-live-findings-and-ses-in-the-serial-mail-sample
-verified: 2026-12-02T08:00:00Z
+verified: 2026-12-04T12:00:00Z
 status: passed
 score: 4/4 must-haves verified
 covered_files:
@@ -21,7 +21,7 @@ covered_files:
   - morimail-sample-serial/src/test/java/de/morisoft/morimail/sample/SendCommandHelpTest.java
   - morimail-sample-serial/src/test/java/de/morisoft/morimail/sample/SesEndToEndTest.java
   - morimail/src/main/java/de/morisoft/morimail/ses/SesTransport.java
-covered_digest: "v4:sha256:4e32e5e25c60458eaac79a0685440977adec3dc8af1ddcb46e55b8ce15712cca"
+covered_digest: "v4:sha256:e6282b47618abdfd013863f1d69fc0f7178a5eaf3a5af47cfb33882206d089ed"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -35,23 +35,23 @@ re_verification:
 # Phase 11: Live Findings and SES in the Serial-Mail Sample Verification Report
 
 **Phase Goal:** The SES transport behaves the way real SES answered in the owner's live run, and a campaign author can send a serial mail through SES by pointing `account.properties` at an SES account.
-**Verified:** 2026-12-02
+**Verified:** 2026-12-04
 **Status:** passed
-**Re-verification:** Yes. The earlier report (passed, 2026-12-01) went stale because covered files changed afterwards. There were no `gaps:` to close. The report is regenerated and the changes since the earlier verification (`bc2a668`) are checked for regressions.
+**Re-verification:** Yes. The earlier report (passed, 2026-12-02, commit `69c5d2e`) went stale because covered files changed afterwards. It had no `gaps:` to close. I re-checked the earlier verdict against the current code at HEAD `178007c`.
 
 ## What changed since the previous verification
 
-`git diff bc2a668 HEAD` over the covered files shows only these changes, none of which touches mapping, limits or send logic:
+`git diff 69c5d2e HEAD` over the covered files and the sample sources shows these changes:
 
 | Commit | File | Change | Effect on the goal |
 |--------|------|--------|--------------------|
-| f7fa8d2 | `.env.sample` | One comment line: access-key hint now points to the IAM console and `docs/ses-setup.md` step 4 | None. `docs/ses-setup.md` exists and its step 4 covers the IAM user (b) and access key (c), so the reference resolves. |
-| 3a266c4 | `SesTransport.java` | Comment-only: where each of the four signature error names comes from | None. Type sets, limit constants and `BLOCKED_EXTENSIONS` are unchanged (checked by diff against `980d60c`; the only non-comment lines changed are two Javadoc lines wording decision A3). |
-| e4159a7 | `SerialMail.java`, `SendCommand.java` | Added a picocli `-h`/`--help` option (`usageHelp = true`) | Additive. `SendCommandHelpTest` (4 tests) passes. It also still asserts that the `--account` help names `transport=ses`. |
-| 86d5b29 | `AccountFile.java` | Javadoc only: says that `${NAME}` references of the other transport's keys are still expanded | None. Matches the code in `read` (every key goes through `value(...)`). |
-| e59f1dd | `11-LIVE-FINDINGS.md` | `UnrecognizedClientException` row marked live-confirmed from the Phase 11 UAT, with source line and status definition updated | Strengthens truth 1. Evidence is `11-UAT.md` test 4 plus the mapping in `AUTH_TYPES`. |
+| `ecd6ede` | `SesTransport.java`, `SesErrorMappingTest.java` | `SignatureDoesNotMatch` removed from `AUTH_TYPES`. The signature-name comment rewritten. | None on behavior. `failure()` still maps a 403 with no known type to `AuthRequiredException` with the same message. Pinned by `SesErrorMappingTest.unknownTypeFallsBackToStatus`, which sends a typed 403 `SignatureDoesNotMatch` and asserts the exception and message (lines 174 to 182). It passes in my run. |
+| `4a240e6` | `SerialMail.java`, `SendCommand.java` | The `help` field moved below the constants, and a comment says picocli sets it. | None. `SendCommandHelpTest` (4 tests) passes. |
+| `1f588b6`, `7e3cfdd`, `4f523fd`, `178007c` (quick task 261204-abq) | `SesTransport.java`, `SendCommand.java`, `Campaign.java`, `GraphEndToEndTest.java`, `SesEndToEndTest.java` | Comments and Javadoc only. Internal planning IDs replaced by plain wording. | None. I read the whole diff, and there is no non-comment line in it. |
+| `19d7080`, `54174f5` | `11-REVIEW-DISPOSITION.md` | The five review findings triaged: IN-01, IN-02, IN-03 fixed, WR-01 and WR-02 skipped as accepted, documented trade-offs. | Closes the "open" items the earlier report mentioned. None affects a success criterion. |
+| Phase 12 work (docs only) | outside the covered files | Reviewed and verified separately in `12-VERIFICATION.md`. | Not re-examined here. |
 
-Phase 10 review fixes (`SesTransportProvider`, `SesAccountTest`, `ImportRulesTest`, `LiveSesTest`) were committed after the earlier verification. They are not Phase 11 artifacts, but they sit under the same SES path, so the tests were rerun (see spot-checks). `LiveSesTest` changed by one line. The four send-case tests are still present (`sendsPlainMailWithHtmlAndText`, `sendsUmlautSubjectAndDisplayName`, `sendsPdfAttachment`, `sendsInlineImage`).
+The limits are unchanged: `MAX_MESSAGE_BYTES` (40,000,000), `MAX_RECIPIENTS` (50), `MAX_FILE_NAME` (255), `MAX_TYPE_OR_ID` (78) and `BLOCKED_EXTENSIONS` are still in `SesTransport.java`. `SesValidateTest` is untouched since `980d60c`. `SesErrorMappingTest` changed since `980d60c` only by the 4 added and 1 changed lines for `SignatureDoesNotMatch`.
 
 ## Goal Achievement
 
@@ -59,10 +59,10 @@ Phase 10 review fixes (`SesTransportProvider`, `SesAccountTest`, `ImportRulesTes
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Live findings applied: mapping and limits match the real responses, every error-table row keeps a WireMock test, findings recorded with what stayed unconfirmed, `LiveSesTest` still covers the four send cases | VERIFIED | `11-LIVE-FINDINGS.md` carries a status per row (live-confirmed or WireMock-only), now including `UnrecognizedClientException` (live-confirmed, `11-UAT` test 4, HTTP 403, exit 3). `SesTransport.java` against `980d60c`: only comment lines and two Javadoc wording lines changed; `TRANSIENT_/AUTH_/SENDER_/PERMANENT_TYPES` and `MAX_MESSAGE_BYTES` (40,000,000), `MAX_RECIPIENTS` (50), `MAX_FILE_NAME` (255), `MAX_TYPE_OR_ID` (78) unchanged, consistent with D-01 (live matched the code). `SesErrorMappingTest` (48 tests) and `SesValidateTest` (31 tests) pass in my run. `SesErrorMappingTest` and `SesValidateTest` are not changed against `980d60c`. `LiveSesTest` keeps its four send-case tests plus probes. SES-07 and the ROADMAP Phase 10 criterion state decision A3. |
-| 2 | `transport=ses` account file sends the example campaign through SES on WireMock; rerun sends nothing; transient failure retried; auth failure exits 3; Graph file without `transport` unchanged | VERIFIED | `AccountFile.read` defaults a missing or blank transport to `graph`, branches the required keys on `ses`/`graph`, and rejects any other value. `SerialMail.mailer` (line 76-77) dispatches `"ses".equals(account.transport())` to `sesMailer`, which builds `MailAccount.builder(...).transport("ses")`. `SesEndToEndTest` (12 tests) passes in my run, and covers send plus rerun (zero requests), 503 `Retry-After: 7` retried, and 403 `InvalidSignatureException` giving exit 3 with later rows unsent. `GraphEndToEndTest` (11 tests, account file with no `transport` key) passes. |
-| 3 | Pre-flight exit 2 when a named variable is missing or an SES key is bad, naming key/variable and never a value; a `validate` limit violation reported in the same pre-flight | VERIFIED | `SesEndToEndTest` and `AccountFileTest` (39 tests) pass. They cover unset/empty `secretAccessKeyEnv` and `sessionTokenEnv`, the pasted-value hint, malformed region, unknown transport value, missing SES keys, and the `.bat` attachment reported through `mailer.validate`. `SendCommand` is unchanged apart from the help option, and the pre-flight path still reuses `mailer.validate`. |
-| 4 | No secret or session token in any output of the end-to-end run; example and dev SES files and `.env.sample` entries ship with AWS example values only | VERIFIED | `SesEndToEndTest.assertNoCredentials` (stdout, stderr, journal) passes. Shipped: `example-campaign/account-ses.properties`, `dev-account-ses.properties`, `.env.sample` SES block (all eight `MORIMAIL_DEV_SES_*` variables, empty active lines; the access-key hint was reworded in f7fa8d2 and the active line is still empty). `git grep` for `AKIA[A-Z0-9]{12,}` outside Markdown finds only the `EXAMPLE` key. `ExampleCampaignTest` (14 tests) passes, including the shipped SES file checks. |
+| 1 | Live findings applied: mapping and limits match the real responses, every error-table row keeps a WireMock test, findings recorded with what stayed unconfirmed, `LiveSesTest` still covers the four send cases | VERIFIED | `11-LIVE-FINDINGS.md` still carries a status per row. It stays the record of the 2026-12-01 run, so its `SignatureDoesNotMatch` row (line 30, WireMock-only, "not observed live") is a record and not a live claim. The row is correct as a record and does not match the current 25-type code table. `ecd6ede` is a documented, intended change (`11-REVIEW-DISPOSITION.md` IN-01). Phase 12 verified that spec and code tables agree. The type sets and limit constants are unchanged in substance (see above). `SesErrorMappingTest` (47 tests) and `SesValidateTest` (31 tests) pass in my run. `LiveSesTest` was not touched by the later commits. |
+| 2 | `transport=ses` account file sends the example campaign through SES on WireMock; rerun sends nothing; transient failure retried; auth failure exits 3; Graph file without `transport` unchanged | VERIFIED | `SesEndToEndTest` (12 tests) and `GraphEndToEndTest` (11 tests, account file with no `transport` key) pass in my run. The later commits do not change `AccountFile.java` logic, the `SerialMail.mailer` dispatch or the retry and exit paths. Their only diff lines are comments and the `help` field placement. |
+| 3 | Pre-flight exit 2 when a named variable is missing or an SES key is bad, naming key/variable and never a value; a `validate` limit violation reported in the same pre-flight | VERIFIED | `AccountFileTest` (39 tests) and `SesEndToEndTest` pass. They cover unset secret and token variables, the pasted-value hint, malformed region, unknown transport, missing SES keys, and the `.bat` attachment reported through `mailer.validate`. |
+| 4 | No secret or session token in any output of the end-to-end run; example and dev SES files and `.env.sample` ship with AWS example values only | VERIFIED | `SesEndToEndTest.assertNoCredentials` (stdout, stderr, journal) passes. `ExampleCampaignTest` (14 tests) passes, including the shipped SES file checks. `git grep` for `AKIA[A-Z0-9]{12,}` outside Markdown finds only `AKIAIOSFODNN7EXAMPLE` (the `.env.sample` comment, `example-campaign/account-ses.properties` and tests). |
 
 **Score:** 4/4 truths verified (0 present, behavior-unverified). The retry, rerun and exit-3 truths are behavior-dependent. Each is exercised by a named test that passed in my own run.
 
@@ -70,33 +70,33 @@ Phase 10 review fixes (`SesTransportProvider`, `SesAccountTest`, `ImportRulesTes
 
 | Artifact | Status | Details |
 |----------|--------|---------|
-| `AccountFile.java` | VERIFIED | `transport` plus SES keys in the one record; branch on transport; Javadoc now accurate about `${NAME}` expansion |
-| `SerialMail.java` | VERIFIED | `sesMailer` wired; `-h/--help` added, field unread by design (picocli) |
-| `SendCommand.java` | VERIFIED | `--account` description names `transport=ses`; `-h/--help` added |
-| `SesEndToEndTest.java` | VERIFIED | 12 tests, all pass |
-| `account-ses.properties`, `dev-account-ses.properties`, `.env.sample` | VERIFIED | Present, example values only |
-| `11-LIVE-FINDINGS.md` | VERIFIED | Rows complete; `UnrecognizedClientException` updated to live-confirmed with source |
-| `SesTransport.java` | VERIFIED | Comment-only drift since the earlier verification; sets and limits unchanged |
+| `AccountFile.java` | VERIFIED | `transport` plus SES keys in one record; branch on transport. Unchanged since the previous verification. |
+| `SerialMail.java`, `SendCommand.java` | VERIFIED | `sesMailer` wired; `-h/--help` present; only comment and field-order changes since the previous verification. |
+| `SesEndToEndTest.java`, `AccountFileTest.java`, `SendCommandHelpTest.java` | VERIFIED | All pass. |
+| `account-ses.properties`, `dev-account-ses.properties`, `.env.sample` | VERIFIED | Present, example values only. |
+| `11-LIVE-FINDINGS.md` | VERIFIED | All rows complete, each with a status. |
+| `SesTransport.java` | VERIFIED | Sets and limits as before, minus the redundant `SignatureDoesNotMatch` name. |
 
 ### Key Link Verification
 
 | From | To | Status |
 |------|----|--------|
-| `SendCommand` -> `mailerFactory` -> `SerialMail.realMailer` -> `sesMailer` -> `MailAccount.builder().transport("ses")` -> built-in `ses` provider | WIRED (still exercised end to end by `SesEndToEndTest`) |
-| `account.properties` `${NAME}` / `*Env` keys -> `env` function -> options | WIRED |
+| `SendCommand` -> `SerialMail.realMailer` -> `sesMailer` -> `MailAccount.builder().transport("ses")` -> built-in `ses` provider | WIRED (exercised end to end by `SesEndToEndTest`) |
+| `account.properties` `${NAME}` / `*Env` keys -> env function -> options | WIRED |
 | `.env.sample` names -> `LiveSesTest` / dev file | WIRED |
-| `.env.sample` hint -> `docs/ses-setup.md` step 4 | WIRED (file and section exist) |
+| `.env.sample` hint -> `docs/ses-setup.md` | WIRED (file exists) |
+| 403 with no known type -> `failure()` status rule -> `AuthRequiredException` | WIRED (pinned by `unknownTypeFallsBackToStatus`) |
 
 ### Data-Flow Trace (Level 4)
 
-CSV rows flow into the SES POST body (`ToAddresses`, `FromEmailAddress`, attachments, `ContentId`), asserted by decoding each request in `SesEndToEndTest`. Real data, not static.
+CSV rows flow into the SES POST body (`ToAddresses`, `FromEmailAddress`, attachments, `ContentId`). `SesEndToEndTest` decodes each request and asserts that, so the data is real and not static. Unchanged.
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Phase 11 tests and SES mapping/limit tests | `./mvnw -B -ntp -o test -Dtest='SesEndToEndTest,AccountFileTest,SendCommandHelpTest,ExampleCampaignTest,GraphEndToEndTest,SesErrorMappingTest,SesValidateTest'` (run by me, 2026-12-02) | BUILD SUCCESS; library 79 tests, sample 80 tests, 0 failures, 0 errors, 0 skipped | PASS |
-| Whole offline build | `./mvnw -B -ntp -o verify` (orchestrator evidence, run this session, not rerun by me) | BUILD SUCCESS; 543 + 71 + 209 tests, 0 failures, 0 errors | PASS (cited) |
+| Phase 11 tests and SES mapping/limit tests | `./mvnw -B -ntp -o test -Dtest='SesEndToEndTest,AccountFileTest,SendCommandHelpTest,ExampleCampaignTest,GraphEndToEndTest,SesErrorMappingTest,SesValidateTest'` (run by me, 2026-12-04) | BUILD SUCCESS; library 78 tests, sample 80 tests, 0 failures, 0 errors, 0 skipped | PASS |
+| Whole offline build | `./mvnw -B -ntp -o verify` at HEAD `178007c` (orchestrator evidence, not rerun by me) | 822 tests, 0 failures | PASS (cited) |
 
 `-Plive` was not run and no real mail was sent.
 
@@ -110,38 +110,35 @@ No probes declared. Step 7c: SKIPPED.
 |-------------|-------------|-------------|--------|----------|
 | TEST-04 | 11-01 | Live findings applied; `LiveSesTest` covers four cases | SATISFIED | Truth 1 |
 | CLI-19 | 11-02 | `transport=ses` sends a campaign; Graph files unchanged | SATISFIED | Truth 2 |
-| CLI-20 | 11-02 | Pre-flight exit 2 for missing variable / bad key; validate in pre-flight | SATISFIED | Truth 3 |
-| CLI-21 | 11-03 | End-to-end WireMock test; example and dev files; `.env.sample` | SATISFIED | Truths 2 and 4 |
+| CLI-20 | 11-02 | Pre-flight exit 2 for missing variable or bad key; validate in pre-flight | SATISFIED | Truth 3 |
+| CLI-21 | 11-02, 11-03 | End-to-end WireMock test; example and dev files; `.env.sample` | SATISFIED | Truths 2 and 4 |
 
-All four IDs are in REQUIREMENTS.md (checked, mapped to Phase 11, Complete). No orphaned requirements for Phase 11.
+The PLAN frontmatter lists exactly these four IDs (11-01: TEST-04; 11-02: CLI-19, CLI-20, CLI-21; 11-03: CLI-21). All four are checked and marked Complete for Phase 11 in REQUIREMENTS.md, and ROADMAP lists the same four. No orphaned requirements.
 
 ### Anti-Patterns Found
 
-No `TBD`/`FIXME`/`XXX` markers in the SES-related main sources, shipped properties files or `.env.sample`. No stubs. No blockers.
+No `TBD`/`FIXME`/`XXX` markers in `.env.sample`, the SES properties files, `AccountFile.java`, `SendCommand.java`, `SerialMail.java` or `SesTransport.java`. No stubs. No blockers.
 
-### Code Review Findings (11-REVIEW.md and 11-REVIEW-DISPOSITION.md, all `open`)
+### Code Review Findings
 
-The incremental review of d5a9ebe found 0 critical, 0 warning, 3 info. The disposition file also still lists two older warnings as `open`.
+All five findings in `11-REVIEW-DISPOSITION.md` are now triaged (open: 0).
 
-| Finding | Effect on phase goal | Judgement |
-|---------|----------------------|-----------|
-| WR-01 `${NAME}` in the other transport's keys still fails pre-flight | The behavior is unchanged, and 86d5b29 corrected the Javadoc so it is stated rather than hidden (confirmed in `AccountFile.java` and in the review). No effect on the four criteria. | Documented limitation. Fixing the code is an optional quick task. |
-| WR-02 I/O error or timeout after SES got the request is retried as transient, so a mail can be sent twice | Not introduced by this phase. `docs/ses-setup.md` lines 155 and 245 state the at-least-once behavior (per the review). The journal guarantee holds for completed outcomes. | Documented trade-off. Owner decision, not a gate for 11. |
-| IN-01 `SignatureDoesNotMatch` and `IncompleteSignatureException` kept "as a precaution" with no live evidence | None. Rule 0 argues for dropping them or confirming them live. | INFO |
-| IN-02 comment counts of signature names are hard to follow | Cosmetic | INFO |
-| IN-03 `help` fields are written by picocli and never read | Cosmetic; picocli pattern | INFO |
-
-None of these defeats the phase goal. All five remain `open` in the disposition file and need triage by the owner.
+| Finding | Disposition | Effect on goal |
+|---------|-------------|----------------|
+| IN-01, IN-02 | fixed in `ecd6ede` | None. Behavior kept, verified above. |
+| IN-03 | fixed in `4a240e6` | None. |
+| WR-01 | skipped, accepted: documented limitation (`AccountFile` Javadoc, `docs/ses-setup.md` step 8) | Does not touch a success criterion. |
+| WR-02 | skipped, accepted: documented at-least-once trade-off (`docs/ses-setup.md` step 7, spec 10.5) | Does not touch a success criterion. |
 
 ### Human Verification Required
 
-None. The success criteria are WireMock-level by definition, and live SES sends are owner-only. `11-UAT.md` records 6 of 6 passed, and the `UnrecognizedClientException` evidence in test 4 came from a real SES request with the AWS example key, so no mail was delivered.
+None. The success criteria are WireMock-level by definition, and live SES sends are owner-only. `11-UAT.md` records `status: complete`, 6 of 6 passed, 0 issues. Those items stay settled. No change since then touches what the UAT exercised, apart from comments and the `SignatureDoesNotMatch` rename, which is covered by an automated test.
 
 ### Gaps Summary
 
-No gaps. The goal still holds after the later commits: the changes are comments, Javadoc, a hint line, a findings update and an additive `--help` option. The SES mapping and limits are unchanged, and the targeted tests that exercise criteria 1 to 4 passed in my own run.
+No gaps. The earlier verdict holds against the current code. The changes since the previous verification are comments and Javadoc, one redundant error name dropped with the same behavior pinned by a test, and the triage of the review findings.
 
 ---
 
-_Verified: 2026-12-02_
+_Verified: 2026-12-04_
 _Verifier: Claude (gsd-verifier)_
