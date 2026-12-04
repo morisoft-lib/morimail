@@ -1,5 +1,29 @@
 # Milestones
 
+## v0.3.0 Amazon SES Support (Shipped: 2026-12-04)
+
+**Phases completed:** 3 phases, 10 plans, 23 tasks
+
+**Key accomplishments:**
+- AWS Signature V4 on JDK crypto (five known-answer vectors plus a wire recompute) signs a SendEmail POST over HTTP/1.1 to a fake SES endpoint, and `ses` is a built-in transport that builds from account options alone with key-only failure messages.
+- A mail with display name, Cc, Bcc, Reply-To, HTML and text, BASE64 attachments and an INLINE image is one signed SES v2 SendEmail call, and `validate` rejects every SES limit locally with messages that never name an address.
+- A failed SES answer becomes a transient, auth-required, sender-rejected or permanent exception by its error type first (header, `__type`, `code`, sanitised and allow-listed) and by its status class only as fallback, with a message that holds the status, the type and the request id and nothing else.
+- The owner now has one command that runs the SES live test (four sends, a wrong-key refusal, two optional probes) and prints one report-safe line per case; the correctable defaults and the AWS documentation differences are written into docs/architecture.md; the phase gate is green on JDK 21.
+- The owner's live SES run is written down row by row (9 live-confirmed rows, 38 WireMock-only rows) for Phase 12, with no mapping or limit change, and SES-07 now states the 401/403 rule of decision A3.
+- `transport=ses` in account.properties sends the example campaign through SES (five SigV4-signed SendEmail POSTs on WireMock, session token header, inline logo with ContentId), a rerun sends nothing, and every SES account problem stops pre-flight with exit 2 naming a key or variable and never a value.
+- The shipped `account-ses.properties` sends the example campaign through SES on WireMock as it is, a 503 with `Retry-After: 7` is retried after 7 s, a 403 `InvalidSignatureException` stops the run with exit 3, and neither the test secret nor the test session token reaches stdout, stderr or the journal.
+- Spec section 10.5 describes the SES transport as it behaved live (26 + 4 error rows, three Confirmed types, limits table), the older spec text names SES as the second built-in transport, and architecture.md records the settled contracts, A3 and the AWS differences of 2026-12-01 and 2026-12-02.
+- An owner guide from an empty AWS account to an SES campaign whose second run sends nothing: domain identity with Easy DKIM, sandbox numbers read 2026-12-02, a one-action IAM policy on one identity ARN, secrets only through `read -rs`, and an honest list of what is not yet verified live.
+- The README now has an "Amazon SES" section whose SesQuickStart class compiles as written against the built library, an SES dry run in the sample section, both transports in the intro, 0.3.0 coordinates, per-transport limits and delivery semantics; the phase-wide docs gate over all five changed files is clean.
+
+**Closeout type:** verified_closeout. Phases 11 and 12 were stale after quick task 261204-c3k changed text they cover; both were re-verified on 2026-12-04 (code-review gate, regression gate with the full `./mvnw verify` green, fresh verifier reports, 11: 4/4 and 12: 3/3 passed). Phase 10 stayed verified.
+**Known verification overrides:** 0 newly acknowledged, 0 carried forward. The open-artifact audit was clear.
+**Audit:** tech_debt. 18/18 requirements, 6/6 end-to-end flows; see milestones/v0.3.0-MILESTONE-AUDIT.md. The re-verification reviews raised two items deferred to v0.4.0 (phase 12 WR-01: the docs say dropping `SignatureDoesNotMatch` changes nothing, which holds for HTTP 401/403 only; IN-01: a parent POM comment names the wrong WireMock users), recorded in the phase 11 and 12 REVIEW-DISPOSITION files and in `.planning/todos/pending/2026-12-04-review-info-followups.md`.
+**Release:** the owner released `0.3.0` (parent, `morimail`, `morimail-html`) and tagged `v0.3.0` on the CI-green release commit `facb37a`; `main` bumped to `0.4.0-SNAPSHOT` in `04eefb7`. 0.3.0 also carries the Graph change that sends the from-address in the message body (alias kept; alias send not yet verified live).
+**Git range:** 8df5f6a (0.3.0-SNAPSHOT bump, 2026-11-23) → v0.3.0 close, 245 commits; 50 non-planning files changed (+4,430 / -222).
+
+---
+
 ## v0.2.0 Inline Images (Shipped: 2026-11-24)
 
 **Phases completed:** 5 phases, 14 plans, 19 tasks

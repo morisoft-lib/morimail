@@ -2,33 +2,19 @@
 
 ## What This Is
 
-morimail is a small open-source Java 17 library (`de.morisoft:morimail`) that sends templated mail through pluggable transports, one mail at a time. The MVP ships one built-in transport, Microsoft Graph, authenticated as an Entra app (client credentials with a certificate or client secret, no user sign-in). Since 0.2.0 a mail can carry inline images referenced by `cid:`, and the optional helper module `morimail-html` (`de.morisoft:morimail-html`) turns ordinary `<img src>` URLs in a template into `cid:` references plus inline images. The same repository ships a command-line sample (`morimail-sample-serial`) that sends a serial mail: one template, one CSV of recipients, shared attachments, one mail per recipient, with a send journal so a rerun never sends twice. Its campaigns can add an optional `inline/` image directory.
+morimail is a small open-source Java 17 library (`de.morisoft:morimail`) that sends templated mail through pluggable transports, one mail at a time. It has two built-in transports: Microsoft Graph, authenticated as an Entra app (client credentials with a certificate or client secret, no user sign-in), and, since 0.3.0, Amazon SES (v2 `SendEmail` with hand-written SigV4, authenticated with an AWS access key). Since 0.2.0 a mail can carry inline images referenced by `cid:`, and the optional helper module `morimail-html` (`de.morisoft:morimail-html`) turns ordinary `<img src>` URLs in a template into `cid:` references plus inline images. The same repository ships a command-line sample (`morimail-sample-serial`) that sends a serial mail: one template, one CSV of recipients, shared attachments, one mail per recipient, with a send journal so a rerun never sends twice. Its campaigns can add an optional `inline/` image directory, and its account file selects Graph or SES with `transport=`.
 
 The full, binding specification is `spec.md` (moved to `docs/spec.md` in the first phase). Where this document and the spec disagree, the spec wins.
 
 ## Core Value
 
-A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
+A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app or through Amazon SES, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
 
 ## Current State
 
-**Shipped:** v0.2.0 Inline Images (archived 2026-11-24; the owner released `0.2.0` and tagged `v0.2.0`). `main` is at `0.3.0-SNAPSHOT`, and the Phase 9 tech-debt fixes ship with the next release.
+**Shipped:** v0.3.0 Amazon SES Support (archived 2026-12-04; the owner released `0.3.0` and tagged `v0.3.0` on `facb37a`). `main` is at `0.4.0-SNAPSHOT`.
 
-**Next milestone:** v0.3.0 Amazon SES Support (started 2026-11-30).
-
-## Current Milestone: v0.3.0 Amazon SES Support
-
-**Goal:** A consumer can send the same templated mail (attachments and inline images included) through Amazon SES instead of Graph by changing only the account, and gets the same transient / permanent / auth-required error categories back.
-
-**Target features:**
-- Built-in `ses` transport in the morimail jar: SES v2 `SendEmail` with Simple content (subject, HTML/text, file attachments, `INLINE` images with `contentId`) as one JSON POST
-- AWS Signature V4 on the JDK; caller-supplied access key ID, secret key, optional session token; no `TokenProvider`
-- SES limits checked in the transport's `validate`; HTTP/SES errors mapped to the three categories with no secrets or addresses in messages
-- Sample CLI: `transport=ses` in `account.properties`, secrets from named environment variables, campaign proven through WireMock
-- `docs/ses-setup.md` (identity verification, sandbox exit, minimal IAM policy, region), spec and architecture updates
-- Owner-run `LiveSesTest` tagged `live`
-
-**Decided at milestone start (2026-11-30):** no new dependency (no AWS SDK, no Angus Mail); credentials are explicit only (no env/profile chain, no instance or container roles); SES v1 and the SES SMTP endpoint stay out. Credentials and region travel in the opaque transport options map (correctable in phase discussion).
+**Next milestone:** not defined yet; start it with `/gsd-new-milestone`. Carried over: the review follow-ups in `.planning/todos/pending/2026-12-04-review-info-followups.md`.
 
 ## Requirements
 
@@ -67,11 +53,13 @@ A consumer can send one templated mail with attachments through Microsoft Graph 
 - ✓ SES in the serial-mail sample: `transport=ses` in the account file (default `graph`), SES keys with secrets read from named environment variables, SES pre-flight checks, shipped example and dev SES account files and `.env.sample` entries; live findings recorded and SES-07 aligned with decision A3 — v0.3.0 Phase 11 (TEST-04, CLI-19..21)
 - ✓ SES docs: `docs/ses-setup.md` from an empty AWS account to a sent campaign and a rerun that sends nothing, followed live by the owner on 2026-12-04 (policy on the domain identity ARN alone, default configuration set needs no extra ARN); spec 10.5, `docs/architecture.md` and README describe the SES transport with the live status of each error row — v0.3.0 Phase 12 (DOCS-08, DOCS-09)
 
-Everything above this line except the Phase 5 to 9 entries shipped in v0.1.0 (released 2026-11-22, `de.morisoft:morimail:0.1.0` on Maven Central).
+- ✓ Release 0.3.0: run by the owner from `docs/release.md` (bundle rehearsed with a throwaway key, 54 entries), tag `v0.3.0` on the CI-green release commit `facb37a`; also ships the Graph change that sends the from-address in the message body so a send-as alias is kept (alias send not yet verified live) — v0.3.0 (2026-12-04)
+
+Everything above this line except the Phase 5 to 12 entries and the 0.3.0 release shipped in v0.1.0 (released 2026-11-22, `de.morisoft:morimail:0.1.0` on Maven Central). Phases 5 to 8 shipped in 0.2.0 (2026-11-24); Phases 9 to 12 shipped in 0.3.0 (2026-12-04).
 
 ### Active
 
-v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
+None until the next milestone is defined (`/gsd-new-milestone` writes a fresh `.planning/REQUIREMENTS.md`).
 
 
 ### Out of Scope
@@ -93,12 +81,13 @@ v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
 
 ## Context
 
-- Shipped v0.1.0 (2026-11-22) and v0.2.0 (2026-11-24). At the v0.2.0 close: about 4,400 lines of main Java and 14,500 lines in total with tests, across the library, `morimail-html` and the sample. Java 17, Maven 3.10.1 wrapper, Jackson 2.23.0 only at runtime, picocli in the sample, JUnit 6, AssertJ and WireMock for tests.
-- Repository: https://github.com/morisoft-lib/morimail. Public from the first commit; git history is permanent. The owner set the `v0.1.0` and `v0.2.0` tags on the CI-green release commits; `main` is now at `0.3.0-SNAPSHOT`.
+- Shipped v0.1.0 (2026-11-22), v0.2.0 (2026-11-24) and v0.3.0 (2026-12-04). At the v0.3.0 close: about 5,300 lines of main Java and 17,900 lines in total with tests, across the library, `morimail-html` and the sample. Java 17, Maven 3.10.1 wrapper, Jackson 2.23.0 only at runtime, picocli in the sample, JUnit 6, AssertJ and WireMock for tests.
+- Repository: https://github.com/morisoft-lib/morimail. Public from the first commit; git history is permanent. The owner set the `v0.1.0`, `v0.2.0` and `v0.3.0` tags on the CI-green release commits; `main` is now at `0.4.0-SNAPSHOT`.
 - Published artifacts: `de.morisoft:morimail-parent`, `de.morisoft:morimail` and (from 0.2.0) `de.morisoft:morimail-html`. The sample and the test-jar are not published. The release build only works scoped (`-Prelease ... -pl morimail,morimail-html -am`).
 - Microsoft docs to read before coding against an endpoint: Graph `user: sendMail` and `fileAttachment` (inline `isInline` + bare `contentId` confirmed live in Phase 5), Entra client-credentials flow, certificate credentials (PS256, `x5t#S256`), Exchange RBAC for Applications.
 - The live test confirmed PS256, the 403/404 error rows and the binary MiB limits. The spec §6.3 table has a live-status column.
 - Known tech debt (v0.1.0 audit): a quoted local part is not redacted; `isHeaderSafe` duplicates Graph's `requireToken`; Entra messages can name app and tenant IDs; settable timeouts and authority/`baseUrl` keys in `account.properties` are deferred; `SerialMail` duplicates the Graph base URL constant; `TransportRegistry.load()` runs on every account build.
+- Known tech debt (v0.3.0 audit and close): the docs say dropping `SignatureDoesNotMatch` from the SES auth set changes nothing, which holds for HTTP 401/403 only (12 WR-01, deferred to v0.4.0); a parent POM comment names the wrong WireMock users (deferred); `--dry-run` does not check SES options or limits (documented in the help and the guide); the sample retries an I/O error after SES got the request, so a mail can go out twice (accepted, documented); `LiveSesTest.unverifiedSenderProbe` has not been run live since it was added.
 - Known tech debt (v0.2.0 audit): pre-flight prints one line per distinct 4 MiB request-size message, because the message carries the per-row estimate (09 WR-01, noise only); content IDs are compared case-sensitively in the core (05 IN-03, deferred until a live test shows a need); decomposed file names in `inline/` on macOS (06 IN-03, deferred).
 
 ## Constraints
@@ -139,8 +128,9 @@ v0.3.0 Amazon SES Support: see `.planning/REQUIREMENTS.md` for the REQ-IDs.
 | Release deploys in `docs/release.md` are chained behind `grep -- -SNAPSHOT ...; [ $? -eq 1 ] &&` | A SNAPSHOT deploy uploads to Central's snapshots repository (the 401 in Phase 8 UAT); the guard also stops on a grep error (review WR-01) | ✓ Good — G-08-2 closed, re-verified (Phase 8) |
 | `<` ends a `cid:` id, with the same pattern copied into the sample and the helper and pinned equal by tests | `<p>cid:logo</p>` must refer to `logo`; one rule in three places, each guarded by a `cidPatternAgreesWithTheCore` test | ✓ Good (Phase 9) |
 | Sample pre-flight runs the transport's `validate` on every row's mail and groups messages | A later row with a larger body could pass pre-flight and fail at send time | ✓ Good — proven with the real Graph transport (Phase 9); output noise is WR-01 |
+| SES through the v2 REST API with hand-written SigV4 on the JDK; no AWS SDK, explicit credentials only (no credential chain), credentials and region in the opaque options map | Rule 0 and the Jackson-only jar; a REST call needs no vendor SDK | ✓ Good — accepted by real SES in the owner's live runs (2026-12-01, 2026-12-04); released in 0.3.0 |
 | SES 401 or 403 with no known error type maps to `AuthRequiredException`, not permanent | Almost always bad credentials or permissions, so "fix credentials" is the useful answer; deviates from SES-07's "other 4xx are permanent" for these two statuses only | ✓ Good — owner decision A3, Phase 10 UAT (2026-12-01); SES-07 wording aligned in Phase 11 |
-| Sample account file selects the transport with `transport=graph|ses` (exact, case-sensitive; absent means `graph`); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight | Typos surface before any send; keeps Graph account files unchanged | — Pending owner confirmation (Phase 11, one-line change either way) |
+| Sample account file selects the transport with `transport=graph|ses` (exact, case-sensitive; absent means `graph`); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight | Typos surface before any send; keeps Graph account files unchanged | ✓ Accepted — Phase 11 UAT 6/6 exercised `transport=ses` and the Graph default (2026-12-02) |
 | Helper content IDs compared case-insensitively, core IDs case-sensitively | The helper derives IDs from file names (`Logo.png` then `logo.png` gives `logo-2`); the core keeps the 0.2.0 behaviour | — Pending — revisit after a live test (05 IN-03) |
 
 ## Evolution
@@ -161,4 +151,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-04 after Phase 12*
+*Last updated: 2026-12-04 after v0.3.0 milestone*

@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Amazon SES Support
-current_phase: 12
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 12 complete — all phases complete
-last_updated: "2026-12-04T10:04:26.911Z"
+last_updated: "2026-12-04T10:05:22.098Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 12 complete
-state_head: 61f6016478307add39eb81aff344b232cec3f3ca
+last_activity_desc: Milestone v0.3.0 completed and archived
+state_head: f23d356e448cc1442fa99440099c6f8e35444fb6
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 10
   completed_plans: 10
   percent: 100
+current_phase: 12
 ---
 
 # Project State
@@ -28,12 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-04 after Phase 12)
 
 ## Current Position
 
-Phase: 12
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-04 — Phase 12 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v0.3.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-04 — Milestone v0.3.0 completed and archived
 
 ## Performance Metrics
 
@@ -153,17 +151,6 @@ None yet.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
-| 261124-hfx | Development .env for the samples and the live test (MORIMAIL_DEV_*) | 2026-11-24 | 24e8847 | [261124-hfx-development-env-for-the-samples-and-the-](./quick/261124-hfx-development-env-for-the-samples-and-the-/) |
-| 2 | Hints in .env.sample on where to find or create each MORIMAIL_DEV_* value | 2026-11-24 | a87f771 | — |
-| 3 | Build the morimail test-jar even with -Dmaven.test.skip=true, so a fresh clone builds | 2026-11-24 | 940d6d0 | — |
-| 261124-my2 | Two dev account files (certificate, secret) instead of a toggle, plus a hint when secretEnv holds a value | 2026-11-24 | b49dc7a | [261124-my2-dev-account-files-without-toggles-plus-a](./quick/261124-my2-dev-account-files-without-toggles-plus-a/) |
-| 261201-etc | Give the serial-mail CLI a real --help option (found in phase 11 UAT) | 2026-12-01 | e4159a7 | [261201-etc-give-the-serial-mail-cli-a-real-help-opt](./quick/261201-etc-give-the-serial-mail-cli-a-real-help-opt/) |
-| 6 | Mark UnrecognizedClientException live-confirmed in 11-LIVE-FINDINGS.md (phase 11 UAT run, example key) | 2026-12-02 | e59f1dd | — |
-| 7 | Reword the signature-name comment in the SesTransport error table | 2026-12-02 | 3a266c4 | — |
-| 261202-awq | v0.3.0 audit cleanup: dry-run note, sourced throttling line, Phase 11 review triage | 2026-12-02 | 19d7080 | [261202-awq-v0-3-0-audit-cleanup](./quick/261202-awq-v0-3-0-audit-cleanup/) |
-| 9 | docs(ses): record what the 2026-12-04 live run of the SES setup guide confirmed | 2026-12-04 | 9ef96f8 | — |
-| 261204-abq | Replace internal planning IDs in Java comments and docs with plain wording | 2026-12-04 | 2b50b6f | [261204-abq-replace-internal-planning-ids-in-java-co](./quick/261204-abq-replace-internal-planning-ids-in-java-co/) |
-| 261204-c3k | Dry-run help names what a dry run skips; SES-09 names TransportRegistryTest; baseUrl in the SES guide | 2026-12-04 | e84567b | [261204-c3k-dry-run-checks-ses-options-reword-ses-09](./quick/261204-c3k-dry-run-checks-ses-options-reword-ses-09/) |
 
 ### Roadmap Evolution
 
@@ -188,4 +175,5 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Close v0.3.0 with `/gsd-complete-milestone` (the milestone audit from 2026-12-02 predates the Phase 12 UAT; re-run `/gsd-audit-milestone` first if a fresh audit is wanted).
+
+- Start the next milestone with /gsd-new-milestone
