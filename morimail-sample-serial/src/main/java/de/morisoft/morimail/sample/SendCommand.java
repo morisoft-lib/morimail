@@ -79,7 +79,10 @@ final class SendCommand implements Callable<Integer> {
                     + "It copies each inline image once into inline/ under --out "
                     + "and rewrites cid:NAME to the relative path inline/NAME "
                     + "plus the file's extension, such as inline/logo.png, "
-                    + "in the dry-run output only; sent mails keep cid:.")
+                    + "in the dry-run output only; sent mails keep cid:. "
+                    + "A dry run needs no secret and does not check the transport's options or limits; "
+                    + "a real run checks them in pre-flight, before its first mail, "
+                    + "and stops with exit 2 on a problem.")
     boolean dryRun;
 
     @Option(names = "--out", defaultValue = "out", paramLabel = "DIR",

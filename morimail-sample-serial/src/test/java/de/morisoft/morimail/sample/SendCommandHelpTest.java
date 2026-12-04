@@ -20,6 +20,9 @@ class SendCommandHelpTest {
         assertThat(flat).contains("recipients.csv", "attachments/", "cid:NAME");
         assertThat(flat).contains("copies each inline image once into inline/ under --out");
         assertThat(flat).contains("sent mails keep cid:");
+        assertThat(flat).contains("A dry run needs no secret and does not check the transport's options or limits; "
+                + "a real run checks them in pre-flight, before its first mail, "
+                + "and stops with exit 2 on a problem.");
         assertThat(usage).doesNotContain("%");
     }
 
