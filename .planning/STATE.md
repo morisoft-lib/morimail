@@ -5,10 +5,10 @@ milestone_name: Amazon SES Support
 current_phase: 12
 status: completed
 stopped_at: Phase 12 complete — all phases complete
-last_updated: "2026-12-04T07:46:28.328Z"
+last_updated: "2026-12-04T08:54:58.265Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 12 complete
-state_head: 2b50b6fad70d275bb9d9e9c6dc45ee9b5528695c
+state_head: e84567ba6b5a02dd283e0fbacef54ba20aa26e7d
 progress:
   total_phases: 3
   completed_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after Phase 12)
 Phase: 12
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-04 - Completed quick task 261204-abq: Replace internal planning IDs in Java comments and docs with plain wording
+Last activity: 2026-12-04 - Completed quick task 261204-c3k: Dry-run help names what a dry run skips; SES-09 names TransportRegistryTest; baseUrl in the SES guide
 
 Progress: [██████████] 100%
 
@@ -163,6 +163,7 @@ None yet.
 | 261202-awq | v0.3.0 audit cleanup: dry-run note, sourced throttling line, Phase 11 review triage | 2026-12-02 | 19d7080 | [261202-awq-v0-3-0-audit-cleanup](./quick/261202-awq-v0-3-0-audit-cleanup/) |
 | 9 | docs(ses): record what the 2026-12-04 live run of the SES setup guide confirmed | 2026-12-04 | 9ef96f8 | — |
 | 261204-abq | Replace internal planning IDs in Java comments and docs with plain wording | 2026-12-04 | 2b50b6f | [261204-abq-replace-internal-planning-ids-in-java-co](./quick/261204-abq-replace-internal-planning-ids-in-java-co/) |
+| 261204-c3k | Dry-run help names what a dry run skips; SES-09 names TransportRegistryTest; baseUrl in the SES guide | 2026-12-04 | e84567b | [261204-c3k-dry-run-checks-ses-options-reword-ses-09](./quick/261204-c3k-dry-run-checks-ses-options-reword-ses-09/) |
 
 ### Roadmap Evolution
 
