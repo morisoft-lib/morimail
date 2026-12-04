@@ -6,10 +6,10 @@ current_phase: 12
 current_phase_name: SES Docs
 status: verifying
 stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-12-02T08:12:54.598Z"
+last_updated: "2026-12-04T07:21:39.999Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 12 execution started
-state_head: 19d7080484d30080224e289e4fc4281390162167
+state_head: 9ef96f8bae3a1606d11237bf092080cc0d0cb4e0
 progress:
   total_phases: 3
   completed_phases: 2
@@ -160,6 +160,7 @@ None yet.
 | 6 | Mark UnrecognizedClientException live-confirmed in 11-LIVE-FINDINGS.md (phase 11 UAT run, example key) | 2026-12-02 | e59f1dd | — |
 | 7 | Reword the signature-name comment in the SesTransport error table | 2026-12-02 | 3a266c4 | — |
 | 261202-awq | v0.3.0 audit cleanup: dry-run note, sourced throttling line, Phase 11 review triage | 2026-12-02 | 19d7080 | [261202-awq-v0-3-0-audit-cleanup](./quick/261202-awq-v0-3-0-audit-cleanup/) |
+| 9 | docs(ses): record what the 2026-12-04 live run of the SES setup guide confirmed | 2026-12-04 | 9ef96f8 | — |
 
 ### Roadmap Evolution
 
