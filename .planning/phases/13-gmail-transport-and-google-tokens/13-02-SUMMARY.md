@@ -14,7 +14,7 @@ affects: [13-03 GmailTransport tests (use withServiceAccount / withRefreshToken 
 
 actuals:
   tokens: 16633   # chars/4 over the added lines of the 5 files, git diff e29807e..d4c8594
-  tasks: 2        # of 3; Task 3 (owner push and Temurin 17 CI) is pending
+  tasks: 3        # Task 3 (owner push and Temurin 17 CI) is a human check, done
   commits: 2
 plan_head_before: e29807e580b5beae050b788bffb32f1f86c8a7c3
 plan_head_after: d4c8594030f3b5b3b0775e38310deff72186e3de
@@ -45,7 +45,7 @@ requirements-completed: [GAUTH-01, GAUTH-02, GAUTH-03, GAUTH-04, GAUTH-05]
 
 duration: 10min (Tasks 1-2; the Task 3 wait is not counted)
 completed: 2026-12-04
-status: partial   # Tasks 1-2 done and committed; Task 3 (owner push, Temurin 17 CI) pending
+status: complete
 
 coverage:
   - id: D1
@@ -95,19 +95,19 @@ coverage:
     description: "Temurin 17 behaviour of RS256 signing, PKCS#8 parsing and the MIME writer"
     verification: []
     human_judgment: true
-    rationale: "Only JDK 21 is installed here; the owner's push and the CI run of it are the proof (Task 3, pending)"
+    rationale: "Only JDK 21 is installed here; the owner's push and the CI run of it are the proof (Task 3, now green)"
 ---
 
 # Phase 13 Plan 02: GoogleCredentials for both Google auth modes Summary
 
-**One public class, `google.GoogleCredentials`, gets Google access tokens from a refresh token or as a service account with an RS256 JWT and the JSON key file, caches them per scope (single flight under concurrency), and turns every failure into auth-required with a fixed hint or transient, with no secret and no Google text in any message; Tasks 1 and 2 are committed, Task 3 (the owner's push and the Temurin 17 CI run) is pending.**
+**One public class, `google.GoogleCredentials`, gets Google access tokens from a refresh token or as a service account with an RS256 JWT and the JSON key file, caches them per scope (single flight under concurrency), and turns every failure into auth-required with a fixed hint or transient, with no secret and no Google text in any message; Tasks 1 and 2 are committed and Task 3 (the owner's push and the Temurin 17 CI run) is green.**
 
 ## Performance
 
 - **Duration:** about 10 min for Tasks 1-2
 - **Started:** 2026-12-04T18:14Z
 - **Completed (Tasks 1-2):** 2026-12-04T18:24Z
-- **Tasks:** 2 of 3 done; Task 3 is a human-action checkpoint
+- **Tasks:** 3 of 3 done; Task 3 was a human-action checkpoint (owner push, CI green)
 - **Files:** 5 (4 created, 1 modified)
 
 ## Accomplishments
@@ -121,7 +121,7 @@ coverage:
 
 1. **Task 1 (tracer): refresh token to access token, import rule** - `06c192e` (feat)
 2. **Task 2: service-account mode, key file, cache and error proofs** - `d4c8594` (feat)
-3. **Task 3: owner push and Temurin 17 CI** - pending (human action)
+3. **Task 3: owner push and Temurin 17 CI** - green on `3fac91c` (human action, no commit)
 
 The tracer gate (re-run of the tracer `<verify>` plus the full offline verify) passed before Task 2 started.
 
@@ -192,9 +192,9 @@ None. The new surface (token endpoint, key file, assertion) is the one the plan'
 
 ## Task 3: Temurin 17 round-trip
 
-Status: pending. The owner pushes `main` (22 commits ahead of `origin/main` at the time of writing; the 13-01 and 13-02 commits and the summaries are among them) and the CI run of that push must be green in all three steps.
+Status: done. The owner pushed `main` with the 13-01 and 13-02 commits; CI run 47416551716 on `3fac91c` concluded success, and all three steps (`./mvnw -B -ntp verify`, the scoped release build, the offline build in a network namespace) succeeded.
 
-Temurin 17 CI (mid-phase, 13-02 Task 3): pending (to be replaced by `green on SHORT_SHA (verify, scoped release build, offline build)` after the owner's push; the owner may instead waive it and leave the check to the Plan 13-04 STOP report)
+Temurin 17 CI (mid-phase, 13-02 Task 3): green on 3fac91c (verify, scoped release build, offline build)
 
 ## Issues Encountered
 
@@ -202,9 +202,11 @@ None.
 
 ## Next Phase Readiness
 
-13-03 (`GmailTransport`) can start once the Task 3 line above says green or the owner waives it (ROADMAP Phase Gates). The code is ready: `GoogleCredentials` has no open question other than runtime behaviour on JDK 17.
+13-03 (`GmailTransport`) can start: the Task 3 line above says green (ROADMAP Phase Gates). `GoogleCredentials` runtime behaviour on JDK 17 is now proven by CI.
 
 ## Self-Check: PASSED
+
+- All 3 tasks complete. Task 3 verified: CI run 47416551716 on `3fac91c`, conclusion success, all three steps success; `3fac91c` is an ancestor of HEAD.
 
 - Files exist: `GoogleCredentials.java`, `GoogleCredentialsTest.java`, `GoogleTokenCacheTest.java`, `GoogleTokenErrorsTest.java`, `ImportRulesTest.java` (all FOUND).
 - Commits `06c192e` and `d4c8594` are ancestors of HEAD; `git rev-list --count e29807e..HEAD` printed 2 before this summary.
