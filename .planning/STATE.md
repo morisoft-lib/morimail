@@ -128,7 +128,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 
 ### Pending Todos
 
-- 2026-12-04-review-info-followups.md: two review items from the v0.3.0 close re-verification (SignatureDoesNotMatch wording vs. a 400 answer; WireMock comment in the parent POM). Size: fast. Re-open trigger: first task of the next milestone.
+None yet.
 
 ### Blockers/Concerns
 
