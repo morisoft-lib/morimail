@@ -9,11 +9,11 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 
 ### Google token providers (GAUTH)
 
-- [ ] **GAUTH-01**: Consumer can create a Google token provider from a service-account key (client email, PKCS#8 private key, key id) or from a service-account JSON key file, naming the mailbox to act for (`sub`, required); the provider gets an access token with an RS256 JWT bearer assertion signed on the JDK
-- [ ] **GAUTH-02**: Consumer can create a Google token provider from a client ID, client secret and refresh token they obtained elsewhere; the library runs no consent flow and stores no token
-- [ ] **GAUTH-03**: Both providers cache the access token with a 5-minute margin, fetch it single-flight under concurrent use, and `freshAccessToken` drops the cached token
-- [ ] **GAUTH-04**: Token endpoint failures map to auth-required (4xx, with a fixed hint per OAuth `error` value such as `invalid_grant`, `unauthorized_client`, `invalid_client`) or transient (429, 5xx, I/O), and no message contains a secret, assertion, token, private key or Google's free text
-- [ ] **GAUTH-05**: Both providers are one public class (`GoogleCredentials`, two factory families) in package `google`, which imports no other transport or auth package; `toString` reveals no secret
+- [x] **GAUTH-01**: Consumer can create a Google token provider from a service-account key (client email, PKCS#8 private key, key id) or from a service-account JSON key file, naming the mailbox to act for (`sub`, required); the provider gets an access token with an RS256 JWT bearer assertion signed on the JDK
+- [x] **GAUTH-02**: Consumer can create a Google token provider from a client ID, client secret and refresh token they obtained elsewhere; the library runs no consent flow and stores no token
+- [x] **GAUTH-03**: Both providers cache the access token with a 5-minute margin, fetch it single-flight under concurrent use, and `freshAccessToken` drops the cached token
+- [x] **GAUTH-04**: Token endpoint failures map to auth-required (4xx, with a fixed hint per OAuth `error` value such as `invalid_grant`, `unauthorized_client`, `invalid_client`) or transient (429, 5xx, I/O), and no message contains a secret, assertion, token, private key or Google's free text
+- [x] **GAUTH-05**: Both providers are one public class (`GoogleCredentials`, two factory families) in package `google`, which imports no other transport or auth package; `toString` reveals no secret
 
 ### MIME message (MIME)
 
@@ -72,11 +72,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| GAUTH-01 | Phase 13 | Pending |
-| GAUTH-02 | Phase 13 | Pending |
-| GAUTH-03 | Phase 13 | Pending |
-| GAUTH-04 | Phase 13 | Pending |
-| GAUTH-05 | Phase 13 | Pending |
+| GAUTH-01 | Phase 13 | Complete |
+| GAUTH-02 | Phase 13 | Complete |
+| GAUTH-03 | Phase 13 | Complete |
+| GAUTH-04 | Phase 13 | Complete |
+| GAUTH-05 | Phase 13 | Complete |
 | MIME-01 | Phase 13 | Complete |
 | MIME-02 | Phase 13 | Complete |
 | MIME-03 | Phase 13 | Complete |

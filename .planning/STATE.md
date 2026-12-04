@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 13
 current_phase_name: Gmail Transport and Google Tokens
 status: executing
-stopped_at: Completed 13-01-PLAN.md
-last_updated: "2026-12-04T18:13:50.641Z"
+stopped_at: 13-02 Tasks 1-2 done; Task 3 checkpoint (owner push, Temurin 17 CI) pending
+last_updated: "2026-12-04T18:24:25.563Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 13 execution started
-state_head: 887fc255712f0e287a53ecdbea50d13509e9ee38
+state_head: d4c8594030f3b5b3b0775e38310deff72186e3de
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -112,6 +112,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P02 | 8 min | 2 tasks | 2 files |
 | Phase 12 P03 | 7 min | 2 tasks | 1 files |
 | Phase 13 P01 | 11 min | 3 tasks | 7 files |
+| Phase 13 P02 | 10min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -131,6 +132,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - Sample account files: `transport=graph|ses` (exact, absent means graph); a present `sessionTokenEnv` naming an unset or empty variable fails pre-flight (accepted in the Phase 11 UAT). Phase 14 adds `gmail`.
 - [v0.4.0 roadmap]: Gmail sends by media upload (`uploadType=media`, `message/rfc822`), as GMAIL-01 states; this replaces the research default of a JSON `raw` body. Both Google token modes are one public class `GoogleCredentials` in package `google`. 400 `failedPrecondition` maps to sender-rejected (low confidence, settled live).
 - [Phase 13]: MimeWriter treats a blank text or HTML body as absent (same rule as Mail.build) and writes an empty attachment as headers plus the blank line, so base64Length(0) = 0 and written length minus empty-file length equals the sum of base64Length
+- [Phase 13]: 13-02: expires_in above 31,536,000 is an unusable token answer (auth-required), not clamped
 
 ### Pending Todos
 
@@ -172,9 +174,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T18:13:50.598Z
-Stopped at: Completed 13-01-PLAN.md
-Resume file: None
+Last session: 2026-12-04T18:24:25.521Z
+Stopped at: 13-02 Tasks 1-2 done; Task 3 checkpoint (owner push, Temurin 17 CI) pending
+Resume file: .planning/phases/13-gmail-transport-and-google-tokens/13-02-SUMMARY.md
 
 ## Operator Next Steps
 
