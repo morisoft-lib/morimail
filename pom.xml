@@ -83,7 +83,7 @@
         <artifactId>assertj-core</artifactId>
         <version>${assertj.version}</version>
       </dependency>
-      <!-- managed here, declared only by the modules that use them (WireMock: library tests, picocli: sample) -->
+      <!-- managed here, declared only by the modules that use them (WireMock: the tests of all three modules, picocli: sample) -->
       <dependency>
         <groupId>org.wiremock</groupId>
         <artifactId>wiremock</artifactId>
