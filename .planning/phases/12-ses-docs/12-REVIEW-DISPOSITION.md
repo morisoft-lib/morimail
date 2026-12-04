@@ -40,7 +40,7 @@ recorded: 2026-12-04T07:20:58.341Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| IN-01 | info | deferred | 2026-12-04 review: planning IDs (SES-07, D-06, CLI-17) in Java comments. The same pattern runs through other phases' code (morimail-html, sample tests), so it is one repo-wide quick task, not a phase 12 fix. Re-open before the next release or when the repo-wide cleanup is scheduled. (The id IN-01 earlier named a fixed docs finding, 6b2385c.) |
+| IN-01 | info | fixed | 2026-12-04 review: planning IDs in Java comments. Fixed repo-wide in quick task 261204-abq: 1f588b6 (core and docs/architecture.md), 7e3cfdd (morimail-html and CI), 4f523fd (sample); spec references and the page-defined A1 to A8 labels of docs/architecture.md stay. (The id IN-01 earlier named a fixed docs finding, 6b2385c.) |
 | IN-02 | info | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | WR-01 | warning | fixed | 12-REVIEW-FIX.md (not in the current review) |
 | WR-03 | warning | fixed | 12-REVIEW-FIX.md (not in the current review) |
