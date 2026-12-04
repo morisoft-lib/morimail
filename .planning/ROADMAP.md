@@ -90,9 +90,16 @@ These apply to every phase. They come from the binding spec (§11, §13.4) and c
 **Plans**: 4 plans
 
 Plans:
+**Wave 1**
 - [ ] 13-01-PLAN.md — Git-ignore Google key files (the first commit), then the MIME writer with a strict test-only reader, the encoded-word pin, injection refusals and the size estimate
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 13-02-PLAN.md — GoogleCredentials for both auth modes (refresh-token tracer, service-account RS256 JWT), cache and error proofs, early Temurin 17 CI round-trip (owner push)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 13-03-PLAN.md — gmail provider and transport registered as built-in (end-to-end tracer), options and limits before any token request, error mapping and the one 401 retry
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 13-04-PLAN.md — LiveGmailTest and the .env.sample block for both modes, the Google notes in docs/architecture.md, the phase gate and the STOP report
 **UI hint**: no
 
