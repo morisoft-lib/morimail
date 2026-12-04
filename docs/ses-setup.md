@@ -140,7 +140,7 @@ Rules from the AWS pages:
 - A default on an address identity overrides the default on the domain identity.
 - If you delete a set that is still a default, every send fails with a bad request. morimail treats that as permanent: every row fails and the run ends with exit 1. Remove the default first.
 
-If sends fail with `AccessDeniedException` after this step, add `arn:aws:ses:eu-central-1:123456789012:configuration-set/morimail-events` to the resources of the policy in step 4. This is not verified live (see the last section).
+The policy from step 4 is enough: a live send on 2026-12-04 with a default configuration set on the identity succeeded without the configuration-set ARN in the policy.
 
 A campaign works without this step.
 
@@ -248,14 +248,10 @@ The library's own live test is `LiveSesTest`. The owner runs it with the `MORIMA
 
 ## Not yet verified live
 
-These are the items that no live run has confirmed. The owner's live test of 2026-12-01 sent single mails through the library.
+These are the items that no live run has confirmed. The owner's live test of 2026-12-01 sent single mails through the library. The owner's run of this guide on 2026-12-04 confirmed, from an empty AWS account: the console paths of steps 1 to 9, a policy on the domain identity ARN alone, no configuration-set ARN in the policy under a default configuration set, and a full campaign through the sample with real credentials, including the rerun that skips every row.
 
 - The 40,000,000-byte limit: an attachment of 29,980,000 bytes was accepted, but the boundary itself was not sent.
 - `AccessDeniedException` as the answer for a missing permission.
 - Throttling (`ThrottlingException`, `TooManyRequestsException`) and whether SES sends `Retry-After`.
 - Temporary credentials with a session token.
 - An account with production access.
-- A full campaign through the sample with real credentials. The sample reached SES live only with the AWS example key id, which SES refused with `UnrecognizedClientException`.
-- That a policy on the domain identity ARN alone lets `newsletter@example.com` send.
-- That no configuration-set ARN is needed in the policy while the identity has a default configuration set.
-- The console paths of this guide as a whole. They were written from the AWS pages read on 2026-12-02.
