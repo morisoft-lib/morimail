@@ -24,11 +24,11 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 
 ### Gmail transport (GMAIL)
 
-- [ ] **GMAIL-01**: `gmail` is a built-in transport that sends the MIME message with `POST /upload/gmail/v1/users/me/messages/send?uploadType=media` (`Content-Type: message/rfc822`) and a bearer token for scope `gmail.send`; option `baseUrl` only; account build fails without a token provider
-- [ ] **GMAIL-02**: `validate` rejects, before any token request, a mail over Gmail's limits (500 recipients, the encoded message size against a named constant, subject length), with messages that never name an address
-- [ ] **GMAIL-03**: A 401 is retried once with `freshAccessToken`; a second 401 is auth-required
-- [ ] **GMAIL-04**: Gmail error answers map by allow-listed `reason`, then `status`, then HTTP status: 429, 5xx and the quota 403s (`rateLimitExceeded`, `userRateLimitExceeded`, `dailyLimitExceeded`) to transient (with `Retry-After` seconds when present); other 403s to auth-required; 400 `failedPrecondition` to sender-rejected; other 4xx to permanent; failure messages carry status, reason and nothing from `error.message`
-- [ ] **GMAIL-05**: Transport and providers are safe for concurrent use, with Javadoc that says so; no token, body or MIME is logged; `mvn verify` passes offline against WireMock fakes of the token and Gmail endpoints
+- [x] **GMAIL-01**: `gmail` is a built-in transport that sends the MIME message with `POST /upload/gmail/v1/users/me/messages/send?uploadType=media` (`Content-Type: message/rfc822`) and a bearer token for scope `gmail.send`; option `baseUrl` only; account build fails without a token provider
+- [x] **GMAIL-02**: `validate` rejects, before any token request, a mail over Gmail's limits (500 recipients, the encoded message size against a named constant, subject length), with messages that never name an address
+- [x] **GMAIL-03**: A 401 is retried once with `freshAccessToken`; a second 401 is auth-required
+- [x] **GMAIL-04**: Gmail error answers map by allow-listed `reason`, then `status`, then HTTP status: 429, 5xx and the quota 403s (`rateLimitExceeded`, `userRateLimitExceeded`, `dailyLimitExceeded`) to transient (with `Retry-After` seconds when present); other 403s to auth-required; 400 `failedPrecondition` to sender-rejected; other 4xx to permanent; failure messages carry status, reason and nothing from `error.message`
+- [x] **GMAIL-05**: Transport and providers are safe for concurrent use, with Javadoc that says so; no token, body or MIME is logged; `mvn verify` passes offline against WireMock fakes of the token and Gmail endpoints
 
 ### Live test (TEST)
 
@@ -81,11 +81,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | MIME-02 | Phase 13 | Complete |
 | MIME-03 | Phase 13 | Complete |
 | MIME-04 | Phase 13 | Complete |
-| GMAIL-01 | Phase 13 | Pending |
-| GMAIL-02 | Phase 13 | Pending |
-| GMAIL-03 | Phase 13 | Pending |
-| GMAIL-04 | Phase 13 | Pending |
-| GMAIL-05 | Phase 13 | Pending |
+| GMAIL-01 | Phase 13 | Complete |
+| GMAIL-02 | Phase 13 | Complete |
+| GMAIL-03 | Phase 13 | Complete |
+| GMAIL-04 | Phase 13 | Complete |
+| GMAIL-05 | Phase 13 | Complete |
 | TEST-05 | Phase 13 | Pending |
 | TEST-06 | Phase 14 | Pending |
 | CLI-22 | Phase 14 | Pending |

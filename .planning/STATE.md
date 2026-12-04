@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 13
 current_phase_name: Gmail Transport and Google Tokens
 status: executing
-stopped_at: Completed 13-02-PLAN.md (Temurin 17 CI green on 3fac91c); next 13-03
-last_updated: "2026-12-04T20:16:49.936Z"
+stopped_at: Completed 13-03-PLAN.md
+last_updated: "2026-12-04T20:30:20.121Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 13 execution started
-state_head: 3fac91cccb30aadf81f6caa198e121a76102e2c8
+state_head: ca9ca699aa681011589d8d7d5549a26c75833788
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 ## Current Position
 
 Phase: 13 (Gmail Transport and Google Tokens) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 13 execution started
 
@@ -113,6 +113,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 12 P03 | 7 min | 2 tasks | 1 files |
 | Phase 13 P01 | 11 min | 3 tasks | 7 files |
 | Phase 13 P02 | 10min | 2 tasks | 5 files |
+| Phase 13 P03 | 14min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - [v0.4.0 roadmap]: Gmail sends by media upload (`uploadType=media`, `message/rfc822`), as GMAIL-01 states; this replaces the research default of a JSON `raw` body. Both Google token modes are one public class `GoogleCredentials` in package `google`. 400 `failedPrecondition` maps to sender-rejected (low confidence, settled live).
 - [Phase 13]: MimeWriter treats a blank text or HTML body as absent (same rule as Mail.build) and writes an empty attachment as headers plus the blank line, so base64Length(0) = 0 and written length minus empty-file length equals the sum of base64Length
 - [Phase 13]: 13-02: expires_in above 31,536,000 is an unusable token answer (auth-required), not clamped
+- [Phase 13]: 13-03: baseUrl trailing slash dropped in the provider; validate stops measuring files once the running base64 sum passes 36,700,160 bytes
 
 ### Pending Todos
 
@@ -174,8 +176,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T20:16:49.878Z
-Stopped at: Completed 13-02-PLAN.md (Temurin 17 CI green on 3fac91c); next 13-03
+Last session: 2026-12-04T20:30:20.055Z
+Stopped at: Completed 13-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
