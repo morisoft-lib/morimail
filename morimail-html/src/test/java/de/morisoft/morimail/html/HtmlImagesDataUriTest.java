@@ -120,7 +120,7 @@ class HtmlImagesDataUriTest {
         assertThat(stored.subject()).isEqualTo("Hello $$name$$");
         assertThat(stored.text()).isEqualTo("Hi $$name$$");
 
-        // The stored form needs no image files: the base directory below never exists (D-07).
+        // The stored form needs no image files: the base directory below never exists.
         String storedHtml = stored.html();
         HtmlImages.Result result = HtmlImages.embed(
                 new MailTemplate("Hello $$name$$", storedHtml, "Hi $$name$$"),

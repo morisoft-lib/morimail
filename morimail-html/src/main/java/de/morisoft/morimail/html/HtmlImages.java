@@ -105,7 +105,7 @@ public final class HtmlImages {
     /** An image of this many bytes or more is refused, as the Graph transport refuses it. */
     static final long MAX_IMAGE_BYTES = 3L * 1024 * 1024;
 
-    // NORMAL follows redirects except from https to http (D-14); the client is thread-safe and shared (P6).
+    // NORMAL follows redirects except from https to http; the client is thread-safe and shared.
     // The holder builds it on the first download, so methods that read only local files never create it.
     private static final class Http {
         static final HttpClient CLIENT = HttpClient.newBuilder()
@@ -133,10 +133,10 @@ public final class HtmlImages {
                     + "[\\s/]++src\\s*+=\\s*+(?:\"([^\"]*+)\"|'([^']*+)'|([^\\s\"'>]++))",
             Pattern.CASE_INSENSITIVE);
 
-    // One or more characters (A1): a drive letter such as C: is an unknown scheme, so the value stays unchanged as D-09 states.
+    // A scheme has one or more characters, so a drive letter such as C: counts as an unknown scheme and the value stays unchanged.
     private static final Pattern SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");
 
-    // An image type for the attachment: the image/ prefix plus a subtype of letters, digits and . + - only (P1).
+    // An image type for the attachment: the image/ prefix plus a subtype of letters, digits and . + - only.
     private static final Pattern IMAGE_TYPE = Pattern.compile("(?i)image/[a-z0-9][a-z0-9.+-]*");
 
     // The image entries of Mail.Builder.CONTENT_TYPES; HtmlImagesTest pins the result against build().
@@ -261,7 +261,7 @@ public final class HtmlImages {
         return embed(template, baseDir, workDir, REQUEST_TIMEOUT);
     }
 
-    // Test seam: the timeout tests use seconds instead of REQUEST_TIMEOUT (P9).
+    // Test seam: the timeout tests use seconds instead of REQUEST_TIMEOUT.
     static Result embed(MailTemplate template, Path baseDir, Path workDir, Duration requestTimeout)
             throws InvalidMailException, TransientMailException {
         return rewrite(template, baseDir, workDir, requestTimeout, false);
@@ -387,7 +387,7 @@ public final class HtmlImages {
                     replacementByKey.put(key, "cid:" + id);
                 }
             } else if (remote) {
-                // The source after &amp; decoding is the key: one source, one download (D-19).
+                // The source after &amp; decoding is the key: one source, one download.
                 key = value;
                 if (!replacementByKey.containsKey(key)) {
                     URI uri = parseUrl(raw, value);
@@ -435,7 +435,7 @@ public final class HtmlImages {
         return new Result(new MailTemplate(template.subject(), out.toString(), template.text()), images);
     }
 
-    // The comparison GraphTransport.validate uses: a file of 3 MiB or more is refused, so a stored form can always be embedded again (A2).
+    // The comparison GraphTransport.validate uses: a file of 3 MiB or more is refused, so a stored form can always be embedded again.
     private static byte[] readSmallFile(String raw, Path file) throws InvalidMailException {
         try {
             if (Files.size(file) >= MAX_IMAGE_BYTES) {
@@ -451,7 +451,7 @@ public final class HtmlImages {
         return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
-    // Parses data:TYPE[;parameter]*;base64,PAYLOAD. A message names the source by position and the reason, never the payload (D-23).
+    // Parses data:TYPE[;parameter]*;base64,PAYLOAD. A message names the source by position and the reason, never the payload.
     private static Fetched decodeData(String value, String label) throws InvalidMailException {
         int comma = value.indexOf(',');
         if (comma < 0) {
@@ -483,7 +483,7 @@ public final class HtmlImages {
         return new Fetched(bytes, type);
     }
 
-    // A resolved local source: the real path is the attachment's file and the dedupe key (D-11, D-19); the name is the last segment as written (D-17, D-20, P2).
+    // A resolved local source: the real path is the attachment's file and the dedupe key; the name is the last segment as written.
     private record LocalFile(Path file, String name) {
     }
 
@@ -521,11 +521,11 @@ public final class HtmlImages {
             throw invalid(raw, "is not a valid URL");
         }
         // Log scheme, host, port and path only: userinfo, query and fragment can hold credentials
-        // (signed or token URLs), which must never reach a log (P7).
+        // (signed or token URLs), which must never reach a log.
         String shown = uri.getScheme() + "://" + uri.getHost()
                 + (uri.getPort() < 0 ? "" : ":" + uri.getPort()) + uri.getRawPath();
         LOG.log(System.Logger.Level.DEBUG, "Downloading image {0}", shown);
-        // One budget for the whole download (D-14, P9): the headers wait at most the request
+        // One budget for the whole download: the headers wait at most the request
         // timeout, the body only for what is left of it.
         long deadline = System.nanoTime() + timeout.toNanos();
         HttpResponse<InputStream> response;
@@ -554,15 +554,15 @@ public final class HtmlImages {
             if (!IMAGE_TYPE.matcher(type).matches()) {
                 throw invalid(raw, "response has no image content type");
             }
-            // HttpRequest.timeout bounds only the wait for the response headers (research Pattern 3),
+            // HttpRequest.timeout bounds only the wait for the response headers,
             // so the body is read within what is left of the same budget. Every exit from this try
-            // block closes the stream, and close() ends a blocked read (research Stall3).
+            // block closes the stream, and close() ends a blocked read.
             long left = deadline - System.nanoTime();
             if (left <= 0) {
                 throw transientFailure(raw, "download timed out", null);
             }
             // A thread of its own, not the common pool, so a blocked read never waits behind or starves
-            // other work of the host application (WR-01).
+            // other work of the host application.
             CompletableFuture<byte[]> read = new CompletableFuture<>();
             Thread reader = new Thread(() -> {
                 try {
@@ -588,7 +588,7 @@ public final class HtmlImages {
                 Thread.currentThread().interrupt();
                 throw transientFailure(raw, "download was interrupted", e);
             }
-            // The comparison GraphTransport.validate uses: Graph takes files below 3 MiB (A2).
+            // The comparison GraphTransport.validate uses: Graph takes files below 3 MiB.
             if (bytes.length >= MAX_IMAGE_BYTES) {
                 throw invalid(raw, "image is 3 MiB or larger");
             }
@@ -598,7 +598,7 @@ public final class HtmlImages {
         }
     }
 
-    // Reading the full cap is enough: a result of MAX_IMAGE_BYTES bytes already means 3 MiB or more (A2).
+    // Reading the full cap is enough: a result of MAX_IMAGE_BYTES bytes already means 3 MiB or more.
     private static byte[] readAtMost(InputStream body) {
         try {
             return body.readNBytes((int) MAX_IMAGE_BYTES);
@@ -644,7 +644,7 @@ public final class HtmlImages {
                         path = decoded;
                     }
                 } catch (URISyntaxException e) {
-                    // Not a URI (for example a space): used as written (D-10).
+                    // Not a URI (for example a space): used as written.
                 }
                 Path p = Path.of(path);
                 candidate = p.isAbsolute() ? p : base.resolve(p);

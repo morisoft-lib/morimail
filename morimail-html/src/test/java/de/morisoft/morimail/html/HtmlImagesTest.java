@@ -114,7 +114,7 @@ class HtmlImagesTest {
 
         HtmlImages.Result result = HtmlImages.embed(template, base);
 
-        // The hand-written cid:logo is taken, so the file gets logo-2 (D-18); only the last tag changes.
+        // The hand-written cid:logo is taken, so the file gets logo-2; only the last tag changes.
         assertThat(result.template().html()).isEqualTo(expected);
         assertThat(ids(result)).containsExactly("logo-2");
         assertThat(result.template().subject()).isEqualTo("<img src=\"logo.png\">");
