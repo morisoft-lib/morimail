@@ -292,7 +292,7 @@ Read `error.errors[0].reason` and `error.status`; keep each only if it matches `
 | Answer | Exception | Source of the row |
 |--------|-----------|-------------------|
 | I/O error, timeout, interrupted | `TransientMailException` ("no response (ClassSimpleName)") | `SesTransport.java:380-385` |
-| 429, 408, any 5xx | `TransientMailException`, `Retry-After` seconds if a header of 1-9 digits is present | handle-errors page: 429 and 500/502/503/504 (retry with backoff) [VERIFIED] |
+| 429, any 5xx (408 is permanent per GMAIL-04; superseded 2026-12-04, see 13-03) | `TransientMailException`, `Retry-After` seconds if a header of 1-9 digits is present | handle-errors page: 429 and 500/502/503/504 (retry with backoff) [VERIFIED] |
 | 403 with `reason` `rateLimitExceeded`, `userRateLimitExceeded` or `dailyLimitExceeded` | `TransientMailException`, `Retry-After` if present | GMAIL-04; reasons verified on handle-errors page |
 | 401 | one retry with `freshAccessToken`; second 401 -> `AuthRequiredException` | GMAIL-03; handle-errors `authError` |
 | 403 any other reason (`insufficientPermissions`, `accessNotConfigured`, `domainPolicy`, unknown, none) | `AuthRequiredException` | GMAIL-04 |
