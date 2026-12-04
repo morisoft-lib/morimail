@@ -20,6 +20,7 @@ import de.morisoft.morimail.MailAddress;
 import de.morisoft.morimail.MailMessage;
 import de.morisoft.morimail.MailTransport;
 import de.morisoft.morimail.Mailer;
+import de.morisoft.morimail.test.EncodedWordCases;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -272,6 +273,15 @@ class SesRequestTest {
             default -> "=?UTF-8?B?SsO8cmdlbiBNw7xsbGVy?= <newsletter@example.com>";
         };
         assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    void encodedWordsMatchTheSharedCases() {
+        for (EncodedWordCases.Row row : EncodedWordCases.ROWS) {
+            String actual = SesTransport.fromEmailAddress(MailAddress.of("newsletter@example.com", row.text()));
+
+            assertThat(actual).isEqualTo(String.join(" ", row.words()) + " <newsletter@example.com>");
+        }
     }
 
     static Stream<Arguments> longNames() {
