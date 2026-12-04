@@ -51,8 +51,8 @@ These come from the ROADMAP.md Phase 13 "Notes for planning", STATE.md and the r
 ### Settled after research (2026-12-04, owner answers; correctable after the live test)
 - **D-04b:** The `validate` size constant is 36,700,160 bytes (35 MiB), the `maxSize` of `users.messages.send` media upload in Google's discovery document, revision 20261201. The reference page gives no figure. Cite the discovery document and its date in the code and in `docs/architecture.md`. This answers D-04's stop-and-ask.
 - **D-04c:** The live size ladder gets one more optional step at about 36 MB encoded, so the 25 MB Gmail limit (about 34.2 MB encoded) and the 35 MiB media ceiling can be told apart. That step is sent past the local size check.
-- **D-08:** MIME nesting is `multipart/mixed` > `multipart/related` > `multipart/alternative` (text, html), with inline images in `related` and attachments in `mixed`. A level is written only where it has more than one child. The inline-image live case confirms it.
-- **D-09:** `validate` rejects a written file-name parameter longer than 900 characters as permanent. The writer never emits RFC 2231 continuations (`filename*0*`).
+- **D-09:** MIME nesting is `multipart/mixed` > `multipart/related` > `multipart/alternative` (text, html), with inline images in `related` and attachments in `mixed`. A level is written only where it has more than one child. The inline-image live case confirms it.
+- **D-10:** `validate` rejects a written file-name parameter longer than 900 characters as permanent. The writer never emits RFC 2231 continuations (`filename*0*`).
 
 ### Claude's Discretion (mechanics; recorded as correctable)
 - Recipient display names (To, Cc, Reply-To) are written like From's: RFC 2047 encoded when non-ASCII, and quoted when they hold specials. `MailAddress` already carries `displayName`.
