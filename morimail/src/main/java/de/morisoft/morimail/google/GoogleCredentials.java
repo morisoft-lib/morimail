@@ -426,7 +426,8 @@ public final class GoogleCredentials implements TokenProvider {
     private static long expiresIn(JsonNode json) {
         JsonNode node = json == null ? null : json.get("expires_in");
         if (node != null && node.isNumber()) {
-            long seconds = node.asLong();
+            // A number that does not fit in a long would be cut down by asLong(), so it is refused here.
+            long seconds = node.canConvertToLong() ? node.asLong() : Long.MAX_VALUE;
             return seconds > MAX_EXPIRES_IN_SECONDS ? -1 : seconds;
         }
         return 0;

@@ -173,6 +173,7 @@ class GoogleTokenErrorsTest {
         "{\"access_token\":\"x\",\"expires_in\":0}",
         "{\"access_token\":\"x\",\"expires_in\":-5}",
         "{\"access_token\":\"x\",\"expires_in\":31536001}",
+        "{\"access_token\":\"x\",\"expires_in\":18446744073709555216}",
         "{\"access_token\":\"x\",\"expires_in\":\"3599\"}"})
     void anUnusableSuccessIsAuthRequired(String body, WireMockRuntimeInfo wm) {
         stubStatus(200, body);
