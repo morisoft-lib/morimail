@@ -41,7 +41,7 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 - [x] **CLI-23**: Pre-flight warns when a Gmail campaign has more than 500 rows (Gmail may accept and later drop mail over the daily quota)
 - [ ] **CLI-24**: Pre-flight fails in service-account mode when the account's from-address differs from the delegated mailbox
 - [x] **CLI-25**: A `send` run, for any transport, stops with exit 3 after 3 consecutive rows that failed transiently after all retries
-- [ ] **CLI-26**: Example and dev Gmail account files ship, `.env.sample` has the Gmail variables, the dev file holds only `${NAME}` references and is tracked like the existing dev files, and `.gitignore` covers service-account and OAuth-client JSON key files (added before any such file can exist)
+- [x] **CLI-26**: Example and dev Gmail account files ship, `.env.sample` has the Gmail variables, the dev file holds only `${NAME}` references and is tracked like the existing dev files, and `.gitignore` covers service-account and OAuth-client JSON key files (added before any such file can exist)
 
 ### Docs (DOCS)
 
@@ -92,7 +92,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CLI-23 | Phase 14 | Complete |
 | CLI-24 | Phase 14 | Pending |
 | CLI-25 | Phase 14 | Complete |
-| CLI-26 | Phase 14 | Pending |
+| CLI-26 | Phase 14 | Complete |
 | DOCS-10 | Phase 15 | Pending |
 | DOCS-11 | Phase 15 | Pending |
 

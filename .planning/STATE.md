@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
-stopped_at: Completed 14-02-PLAN.md
-last_updated: "2026-12-05T11:03:20.438Z"
+stopped_at: Completed 14-03-PLAN.md
+last_updated: "2026-12-05T11:07:57.509Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 14 execution started
-state_head: a13724c8fed9154f90177f5dc6b0dd4edca4d55b
+state_head: 333a1a840b4bb08cb817cd112ce7c56298329e78
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 10
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 ## Current Position
 
 Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-05 — Phase 14 execution started
 
@@ -117,6 +117,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 13 P04 | 14 min | 2 tasks | 3 files |
 | Phase 14 P01 | 25 min | 2 tasks | 9 files |
 | Phase 14 P02 | 8 min | 3 tasks | 6 files |
+| Phase 14 P03 | 25 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -141,6 +142,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - [Phase 13]: 13-04: a RuntimeException in a live Gmail case is rethrown as an AssertionError carrying only its class name, because GoogleCredentials key-file errors name the file path
 - [Phase 14]: AccountFile stays one record (16 components); SerialMail.mailer takes gmailBaseUrl and googleTokenEndpoint, null in realMailer; service-account subject is mailbox else from; mailbox check lives in AccountFile; transport matched exactly (graph, ses, gmail)
 - [Phase 14]: 14-02: a run stops with exit 3 after 3 rows in a row that failed transiently after all retries, in the shared send loop (every transport, fixed constant, no flag); Gmail 500-row warning counts first --limit rows minus journal-accepted rows, dry run counts without the journal
+- [Phase 14]: Example Gmail account file is in refresh-token mode; two dev Gmail files (service account, refresh token) because keys of both modes in one file fail pre-flight
 
 ### Pending Todos
 
@@ -182,8 +184,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-05T11:03:20.362Z
-Stopped at: Completed 14-02-PLAN.md
+Last session: 2026-12-05T11:07:57.336Z
+Stopped at: Completed 14-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
