@@ -113,14 +113,30 @@ record AccountFile(String id, String transport, String tenantId, String clientId
             requireGraph(name, account, problems);
         } else {
             require(name, "from", account.from, problems);
-            problems.add(name + ": key 'transport' must be graph or ses");
+            problems.add(name + ": key 'transport' must be graph, ses or gmail");
         }
         return unresolved ? null : account;
     }
 
     private static void requireGmail(String name, AccountFile account, List<String> problems) {
         require(name, "from", account.from, problems);
-        if (account.keyFile == null) {
+        boolean serviceAccount = account.keyFile != null || account.mailbox != null;
+        boolean refreshToken = account.clientId != null || account.clientSecretEnv != null
+                || account.refreshTokenEnv != null;
+        if (serviceAccount && refreshToken) {
+            problems.add(name + ": use either keyFile (with an optional mailbox) for a service account, "
+                    + "or clientId, clientSecretEnv and refreshTokenEnv for a refresh token, not both");
+        } else if (!serviceAccount && !refreshToken) {
+            problems.add(name + ": no credential: set keyFile for a service account, "
+                    + "or clientId, clientSecretEnv and refreshTokenEnv for a refresh token");
+        } else if (serviceAccount) {
+            require(name, "keyFile", account.keyFile, problems);
+            if (account.mailbox != null && account.from != null
+                    && !account.mailbox.equalsIgnoreCase(account.from)) {
+                problems.add(name + ": key 'from' must be the address in key 'mailbox', "
+                        + "the mailbox the service account acts for");
+            }
+        } else {
             require(name, "clientId", account.clientId, problems);
             require(name, "clientSecretEnv", account.clientSecretEnv, problems);
             require(name, "refreshTokenEnv", account.refreshTokenEnv, problems);

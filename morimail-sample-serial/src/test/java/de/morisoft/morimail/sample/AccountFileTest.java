@@ -35,6 +35,27 @@ class AccountFileTest {
             "region=eu-central-1",
             "accessKeyId=AKIAIOSFODNN7EXAMPLE",
             "secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY") + "\n";
+    private static final String GMAIL_RT = String.join("\n",
+            "account.id=gmail-main",
+            "transport=gmail",
+            "from=newsletter@example.com",
+            "clientId=0000000000-example.apps.googleusercontent.com",
+            "clientSecretEnv=MAIL_GMAIL_CLIENT_SECRET",
+            "refreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN") + "\n";
+    private static final String GMAIL_SA = String.join("\n",
+            "account.id=gmail-sa",
+            "transport=gmail",
+            "from=newsletter@example.com",
+            "keyFile=keys/gmail-key.json") + "\n";
+    private static final String BOTH_MODES = "account.properties: use either keyFile (with an optional "
+            + "mailbox) for a service account, or clientId, clientSecretEnv and refreshTokenEnv for a "
+            + "refresh token, not both";
+    private static final String NO_CREDENTIAL = "account.properties: no credential: set keyFile for a "
+            + "service account, or clientId, clientSecretEnv and refreshTokenEnv for a refresh token";
+    private static final String MAILBOX_PROBLEM = "account.properties: key 'from' must be the address in "
+            + "key 'mailbox', the mailbox the service account acts for";
+    private static final String TRANSPORT_PROBLEM =
+            "account.properties: key 'transport' must be graph, ses or gmail";
 
     @TempDir
     Path root;
@@ -159,10 +180,10 @@ class AccountFileTest {
         }, new ArrayList<>(), "send", "--account", account.toString(), "--campaign",
                 campaign.toString());
 
-        assertThat(problems).containsExactly("account.properties: key 'transport' must be graph or ses");
+        assertThat(problems).containsExactly(TRANSPORT_PROBLEM);
         assertThat(run.exit()).isEqualTo(2);
         assertThat(run.errLines()).containsExactly(
-                "account.properties: key 'transport' must be graph or ses",
+                TRANSPORT_PROBLEM,
                 "Pre-flight failed with 1 problem(s); nothing was sent.");
         assertThat(run.err()).doesNotContain(SENTINEL);
         assertThat(run.out()).doesNotContain(SENTINEL);
@@ -171,8 +192,9 @@ class AccountFileTest {
     @Test
     void transportValuesAreMatchedExactly() throws IOException {
         read(SES.replace("transport=ses", "transport=SES"));
+        read(GMAIL_RT.replace("transport=gmail", "transport=Gmail"));
 
-        assertThat(problems).containsExactly("account.properties: key 'transport' must be graph or ses");
+        assertThat(problems).containsExactly(TRANSPORT_PROBLEM, TRANSPORT_PROBLEM);
     }
 
     @Test
@@ -183,6 +205,117 @@ class AccountFileTest {
                 + "secretAccessKeyEnv=MAIL_SES_SECRET_ACCESS_KEY\n");
 
         assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void gmailRefreshTokenFormIsEnough() throws IOException {
+        AccountFile account = read(GMAIL_RT);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.transport()).isEqualTo("gmail");
+        assertThat(account.clientId()).isEqualTo("0000000000-example.apps.googleusercontent.com");
+        assertThat(account.clientSecretEnv()).isEqualTo("MAIL_GMAIL_CLIENT_SECRET");
+        assertThat(account.refreshTokenEnv()).isEqualTo("MAIL_GMAIL_REFRESH_TOKEN");
+        assertThat(account.keyFile()).isNull();
+    }
+
+    @Test
+    void gmailServiceAccountFormIsEnough() throws IOException {
+        AccountFile account = read(GMAIL_SA);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.keyFile()).isEqualTo("keys/gmail-key.json");
+        assertThat(account.mailbox()).isNull();
+        assertThat(read(GMAIL_SA + "mailbox=newsletter@example.com\n").mailbox())
+                .isEqualTo("newsletter@example.com");
+        assertThat(problems).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"account.id", "from", "clientId", "clientSecretEnv", "refreshTokenEnv"})
+    void missingGmailRefreshTokenKeyIsAProblem(String key) throws IOException {
+        read(GMAIL_RT.lines().filter(line -> !line.startsWith(key + "=")).reduce("",
+                (all, line) -> all + line + "\n"));
+
+        assertThat(problems).containsExactly("account.properties: missing key '" + key + "'");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"account.id", "from"})
+    void missingGmailServiceAccountKeyIsAProblem(String key) throws IOException {
+        read(GMAIL_SA.lines().filter(line -> !line.startsWith(key + "=")).reduce("",
+                (all, line) -> all + line + "\n"));
+
+        assertThat(problems).containsExactly("account.properties: missing key '" + key + "'");
+    }
+
+    @Test
+    void gmailKeysOfBothModesAreOneProblem() throws IOException {
+        read(GMAIL_RT + "keyFile=keys/gmail-key.json\n");
+        read(GMAIL_SA + "clientId=0000000000-example.apps.googleusercontent.com\n");
+        read(GMAIL_SA + "mailbox=newsletter@example.com\nrefreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN\n");
+
+        assertThat(problems).containsExactly(BOTH_MODES, BOTH_MODES, BOTH_MODES);
+    }
+
+    @Test
+    void gmailWithoutCredentialIsOneProblem() throws IOException {
+        read("account.id=gmail-main\ntransport=gmail\nfrom=newsletter@example.com\n");
+
+        assertThat(problems).containsExactly(NO_CREDENTIAL);
+    }
+
+    @Test
+    void mailboxWithoutKeyFileNamesKeyFile() throws IOException {
+        read("account.id=gmail-sa\ntransport=gmail\nfrom=newsletter@example.com\n"
+                + "mailbox=newsletter@example.com\n");
+
+        assertThat(problems).containsExactly("account.properties: missing key 'keyFile'");
+    }
+
+    @Test
+    void mailboxMustBeTheFromAddressIgnoringCase() throws IOException {
+        read(GMAIL_SA + "mailbox=other@example.org\n");
+        assertThat(problems).containsExactly(MAILBOX_PROBLEM);
+
+        problems.clear();
+        AccountFile account = read(GMAIL_SA + "mailbox=NewsLetter@example.com\n");
+
+        assertThat(problems).isEmpty();
+        assertThat(account.mailbox()).isEqualTo("NewsLetter@example.com");
+    }
+
+    @Test
+    void otherTransportsIgnoreTheGmailKeys() throws IOException {
+        String gmailKeys = "keyFile=keys/gmail-key.json\nmailbox=other@example.org\n"
+                + "clientSecretEnv=MAIL_GMAIL_CLIENT_SECRET\nrefreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN\n";
+        read(ACCOUNT + gmailKeys);
+        read(SES + gmailKeys);
+
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void gmailProblemsNeverEchoAValueFromTheFile() throws IOException {
+        String content = String.join("\n",
+                "account.id=gmail-sa",
+                "transport=gmail",
+                "from=" + SENTINEL,
+                "keyFile=" + SENTINEL,
+                "mailbox=" + SENTINEL,
+                "clientSecretEnv=" + SENTINEL) + "\n";
+        Path account = SampleFixtures.writeAccount(root, content);
+        Path campaign = SampleFixtures.writeCampaign(root, THREE_ROWS);
+
+        AccountFile.read(account, name -> null, problems);
+        SampleFixtures.Run run = SampleFixtures.run(a -> Mailer.of(SampleFixtures.recordingAccount()),
+                new ArrayList<>(), "send", "--account", account.toString(), "--campaign",
+                campaign.toString());
+
+        assertThat(problems).isNotEmpty().noneMatch(problem -> problem.contains(SENTINEL));
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.err()).isNotEmpty().doesNotContain(SENTINEL);
+        assertThat(run.out()).doesNotContain(SENTINEL);
     }
 
     @Test

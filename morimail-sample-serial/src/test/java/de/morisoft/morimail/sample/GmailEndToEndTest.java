@@ -28,6 +28,7 @@ import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,9 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The sample sends the example campaign through a Gmail account in both auth modes, with WireMock
@@ -172,6 +176,25 @@ class GmailEndToEndTest {
         }
     }
 
+    private SampleFixtures.Run runLimited(Path account, Path journal, Map<String, String> env, String... more) {
+        List<String> args = new ArrayList<>(List.of("send", "--account", account.toString(),
+                "--campaign", Path.of("example-campaign").toString(), "--journal", journal.toString()));
+        args.addAll(List.of(more));
+        return SampleFixtures.run(factory(env), new ArrayList<>(), args.toArray(new String[0]));
+    }
+
+    private void assertPreflight(SampleFixtures.Run run, Path journal, String problem, String... absent) {
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(problem,
+                "Pre-flight failed with 1 problem(s); nothing was sent.");
+        for (String value : absent) {
+            assertThat(run.err()).doesNotContain(value);
+            assertThat(run.out()).doesNotContain(value);
+        }
+        assertThat(WireMock.getAllServeEvents()).isEmpty();
+        assertThat(journal).doesNotExist();
+    }
+
     private static final List<String> ACCEPTED = List.of(
             "[1/5] anna@example.org accepted",
             "[2/5] ben@example.org accepted",
@@ -271,6 +294,134 @@ class GmailEndToEndTest {
         assertThat(payload.get("iss").asText()).isEqualTo(SERVICE_EMAIL);
         assertThat(payload.get("sub").asText()).isEqualTo("newsletter@example.com");
         assertThat(payload.get("scope").asText()).isEqualTo(SCOPE);
+        assertNoCredentials(run, journal);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "")
+    void missingClientSecretIsAPreflightProblem(String value) throws IOException {
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Map<String, String> env = new HashMap<>();
+        env.put("MAIL_GMAIL_CLIENT_SECRET", value);
+        env.put("MAIL_GMAIL_REFRESH_TOKEN", REFRESH_TOKEN);
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), env);
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: clientSecretEnv: the environment variable it names is not set or is empty");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "")
+    void missingRefreshTokenIsAPreflightProblem(String value) throws IOException {
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Map<String, String> env = new HashMap<>();
+        env.put("MAIL_GMAIL_CLIENT_SECRET", CLIENT_SECRET);
+        env.put("MAIL_GMAIL_REFRESH_TOKEN", value);
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), env);
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: refreshTokenEnv: the environment variable it names is not set or is empty");
+    }
+
+    @Test
+    void secretValueInClientSecretEnvGetsAHint() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT.replace(
+                "clientSecretEnv=MAIL_GMAIL_CLIENT_SECRET", "clientSecretEnv=Sentinel/secret+9c1e"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), Map.of());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: clientSecretEnv: the environment variable it names is not set or is empty; "
+                        + "clientSecretEnv names an environment variable, it does not hold the client secret itself",
+                "Sentinel/secret+9c1e");
+    }
+
+    @Test
+    void tokenValueInRefreshTokenEnvGetsAHint() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT.replace(
+                "refreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN", "refreshTokenEnv=Sentinel/token+9c1e"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"),
+                Map.of("MAIL_GMAIL_CLIENT_SECRET", CLIENT_SECRET));
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: refreshTokenEnv: the environment variable it names is not set or is empty; "
+                        + "refreshTokenEnv names an environment variable, it does not hold the refresh token itself",
+                "Sentinel/token+9c1e");
+    }
+
+    @Test
+    void missingKeyFileIsAPreflightProblemWithoutThePath() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, saAccount(root.resolve("Sentinel-missing-5b2d.json")));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), Map.of());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: keyFile: the file does not exist or is not a regular file",
+                "Sentinel-missing-5b2d");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"plain", "authorized_user", "bad_key"})
+    void unusableKeyFileIsAPreflightProblemWithoutPathOrContent(String shape) throws IOException {
+        String content;
+        if (shape.equals("plain")) {
+            content = "Sentinel-content-5b2d";
+        } else if (shape.equals("authorized_user")) {
+            content = "{\"type\":\"authorized_user\",\"client_secret\":\"Sentinel-content-5b2d\"}";
+        } else {
+            ObjectNode json = (ObjectNode) MAPPER.readTree(Files.readString(writeKeyFile()));
+            json.put("private_key",
+                    "-----BEGIN PRIVATE KEY-----\nSentinel-content-5b2d\n-----END PRIVATE KEY-----\n");
+            content = MAPPER.writeValueAsString(json);
+        }
+        Path keyFile = root.resolve("keys").resolve("Sentinel-path-5b2d.json");
+        Files.createDirectories(keyFile.getParent());
+        Files.writeString(keyFile, content);
+        Path account = SampleFixtures.writeAccount(root, saAccount(keyFile));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), Map.of());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account: keyFile: the file is not a usable service-account key "
+                        + "(JSON of type service_account with client_email and an RSA private_key)",
+                "Sentinel-path-5b2d", "Sentinel-content-5b2d");
+    }
+
+    @Test
+    void mailboxThatIsNotTheFromAddressStopsPreflight() throws IOException {
+        Path keyFile = writeKeyFile();
+        Path account = SampleFixtures.writeAccount(root, saAccount(keyFile, "mailbox=sentinel-7f3a@example.org"));
+
+        SampleFixtures.Run run = runLimited(account, root.resolve("journal.jsonl"), Map.of());
+
+        assertPreflight(run, root.resolve("journal.jsonl"),
+                "account.properties: key 'from' must be the address in key 'mailbox', "
+                        + "the mailbox the service account acts for",
+                "sentinel-7f3a@example.org", "newsletter@example.com");
+    }
+
+    @Test
+    void mailboxThatDiffersOnlyInCaseIsTheTokenSubject() throws IOException {
+        stubToken();
+        stubSend();
+        Path keyFile = writeKeyFile();
+        Path account = SampleFixtures.writeAccount(root, saAccount(keyFile, "mailbox=NewsLetter@example.com"));
+        Path journal = root.resolve("journal.jsonl");
+
+        SampleFixtures.Run run = runLimited(account, journal, Map.of());
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactlyElementsOf(ACCEPTED);
+        List<LoggedRequest> tokens = tokenRequests();
+        assertThat(tokens).hasSize(1);
+        assertThat(jwtPayload(form(tokens.get(0)).get("assertion")).get("sub").asText())
+                .isEqualTo("NewsLetter@example.com");
         assertNoCredentials(run, journal);
     }
 }

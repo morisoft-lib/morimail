@@ -36,6 +36,16 @@ class SendCommandHelpTest {
     }
 
     @Test
+    void sendUsageNamesTheGmailTransport() {
+        String usage = SerialMail.commandLine(SerialMail::realMailer, sleep -> { }, name -> null)
+                .getSubcommands().get("send").getUsageMessage(CommandLine.Help.Ansi.OFF);
+        String flat = usage.replaceAll("\\s+", " ");
+
+        assertThat(flat).contains("transport=gmail", "Gmail API");
+        assertThat(flat).contains("transport=ses", "Amazon SES", "Microsoft Graph");
+    }
+
+    @Test
     void sendHelpPrintsTheUsageAndExitsZero() {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();

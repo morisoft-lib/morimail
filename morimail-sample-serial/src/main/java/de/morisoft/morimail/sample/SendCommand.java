@@ -63,7 +63,8 @@ final class SendCommand implements Callable<Integer> {
 
     @Option(names = "--account", required = true, paramLabel = "FILE",
             description = "The account.properties file. With transport=ses it sends through "
-                    + "Amazon SES; without a transport key it sends through Microsoft Graph.")
+                    + "Amazon SES, with transport=gmail through the Gmail API; without a transport "
+                    + "key it sends through Microsoft Graph.")
     Path accountFile;
 
     @Option(names = "--campaign", required = true, paramLabel = "DIR",
