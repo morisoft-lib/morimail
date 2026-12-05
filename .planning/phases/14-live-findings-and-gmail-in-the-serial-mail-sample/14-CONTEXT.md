@@ -47,7 +47,7 @@ Not in this phase: `docs/gmail-setup.md`, spec section 10.6, `docs/architecture.
 - `SerialMail.mailer(...)` gets a Gmail base URL and a token-endpoint URI parameter for tests (via `GoogleCredentials.tokenEndpoint(URI)`).
 - `--rate` default stays 20 per minute (under Gmail's about 60 per minute per mailbox).
 - `--help` and the account-file comments mention `transport=gmail`; full docs wait for Phase 15.
-- Plan order: TEST-06 first per the roadmap note, unless the owner chooses to run the sample plans while the live report is outstanding.
+- Plan order (owner decision 2026-12-05): the sample plans (CLI-22..26) come first; the TEST-06 plan comes last and waits at a checkpoint for the owner's live report. TEST-06 may still relax the D-01 mailbox check afterwards.
 
 </decisions>
 

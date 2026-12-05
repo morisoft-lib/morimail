@@ -129,7 +129,7 @@ Phases 14 and 15 start from this report. Three findings would bring a future req
   3. Pre-flight warns when a Gmail campaign has more than 500 rows, and fails in service-account mode when the account's from-address is not the delegated mailbox.
   4. A `send` run through any transport stops with exit 3 after 3 rows in a row that failed transiently after all retries, and `send --help` says so.
   5. The example and dev Gmail account files and the `.env.sample` Gmail entries ship with placeholders only, and the example Gmail account file sends the example campaign on WireMock as it is. No secret, refresh token or private key appears in stdout, stderr or the journal of an end-to-end run.
-**Plans**: 5 plans
+**Plans**: 6 plans
 
 Plans (owner decision 2026-12-05: the sample plans first, the live-findings plans last):
 **Wave 1**
@@ -142,14 +142,17 @@ Plans (owner decision 2026-12-05: the sample plans first, the live-findings plan
 - [ ] 14-03-PLAN.md — The example Gmail account file sends as shipped (tracer); the two Gmail dev account files and their mention in `.env.sample`
 
 **Wave 4** *(blocked on Wave 3 completion; starts with a blocking checkpoint for the owner's live report)*
-- [ ] 14-04-PLAN.md — The live report recorded in 13-UAT.md, 14-LIVE-FINDINGS.md row by row, and the error mapping, size limit and Bcc handling aligned with it
+- [ ] 14-04-PLAN.md — The live report recorded in 13-UAT.md, and 14-LIVE-FINDINGS.md row by row with one decision line each for the mapping, size limit, Bcc, blocked type and mailbox check (the owner decides what D-04 does not settle)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 14-05-PLAN.md — The delegated-mailbox rule as the live run decided it, the corrected architecture bullets, and the phase gate
+- [ ] 14-05-PLAN.md — The error mapping, size limit and Bcc handling aligned with the findings, each correction test first, every error row keeping its WireMock test
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 14-06-PLAN.md — The delegated-mailbox rule as the live run decided it, the corrected architecture bullets, and the phase gate
 **UI hint**: no
 
 **Notes for planning:**
-- First plan: record the live findings and correct the code (TEST-06). The sample work follows.
+- Plan order (owner decision 2026-12-05, recorded in 14-CONTEXT.md): the sample plans (CLI-22 to CLI-26) come first, because they do not depend on the live report. The live-findings plans (TEST-06) come last and start with a blocking checkpoint for the owner's report. They may still relax the delegated-mailbox check in criterion 3 to a warning; if they do, criterion 3 and CLI-24 are reworded in the same commit.
 - CLI-26 asks for a dev Gmail account file that both ships and is git-ignored. The existing dev files (`dev-account.properties`, `dev-account-ses.properties`) are tracked and hold only `${NAME}` references, so nothing secret is in them. Settled 2026-12-04 (correctable): the dev Gmail account file follows the same pattern (tracked, `${NAME}` references only, no ignore entry); the `.gitignore` part of CLI-26 is the JSON key files from Phase 13. CLI-26's wording is aligned.
 - The stop after 3 transient rows in a row (CLI-25) touches the shared send loop, so the Graph and SES end-to-end tests must stay green; any test changed to fit the new stop is named in the plan.
 

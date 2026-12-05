@@ -5,7 +5,7 @@
 | capability | decision | reason |
 |---|---|---|
 | users.messages.send, simple media upload (message/rfc822, path me) | INTEGRATE | the sample sends each campaign row through the existing gmail transport (Plans 14-01 to 14-03) |
-| users.messages.send error answers mapped to the four categories | INTEGRATE | mapping re-checked and corrected from the live report, every row keeps its WireMock test (Plan 14-04) |
+| users.messages.send error answers mapped to the four categories | INTEGRATE | mapping re-checked from the live report (Plan 14-04) and corrected test first, every row keeps its WireMock test (Plan 14-05) |
 | OAuth token endpoint, JWT bearer grant (service account, sub) | INTEGRATE | sample keyFile mode; sub is mailbox or from (Plan 14-01) |
 | OAuth token endpoint, refresh_token grant (client ID, secret, token) | INTEGRATE | sample refresh-token mode; secrets from named environment variables (Plan 14-01) |
 | OAuth token error answers mapped to auth-required or transient | INTEGRATE | live rows recorded in 14-LIVE-FINDINGS.md (Plan 14-04); no mapping change planned without a live line |
