@@ -129,7 +129,23 @@ Phases 14 and 15 start from this report. Three findings would bring a future req
   3. Pre-flight warns when a Gmail campaign has more than 500 rows, and fails in service-account mode when the account's from-address is not the delegated mailbox.
   4. A `send` run through any transport stops with exit 3 after 3 rows in a row that failed transiently after all retries, and `send --help` says so.
   5. The example and dev Gmail account files and the `.env.sample` Gmail entries ship with placeholders only, and the example Gmail account file sends the example campaign on WireMock as it is. No secret, refresh token or private key appears in stdout, stderr or the journal of an end-to-end run.
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans (owner decision 2026-12-05: the sample plans first, the live-findings plans last):
+**Wave 1**
+- [ ] 14-01-PLAN.md — `transport=gmail` in an account file sends the example campaign on WireMock in both modes (tracer), then the Gmail pre-flight checks: one mode per file, the delegated mailbox (CLI-24), unset variables, unusable key files
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 14-02-PLAN.md — Stop after 3 rows in a row that failed transiently, for every transport, with `--help`, the Gmail retry and auth stop, and the 500-row Gmail warning
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 14-03-PLAN.md — The example Gmail account file sends as shipped (tracer); the two Gmail dev account files and their mention in `.env.sample`
+
+**Wave 4** *(blocked on Wave 3 completion; starts with a blocking checkpoint for the owner's live report)*
+- [ ] 14-04-PLAN.md — The live report recorded in 13-UAT.md, 14-LIVE-FINDINGS.md row by row, and the error mapping, size limit and Bcc handling aligned with it
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 14-05-PLAN.md — The delegated-mailbox rule as the live run decided it, the corrected architecture bullets, and the phase gate
 **UI hint**: no
 
 **Notes for planning:**
@@ -183,5 +199,5 @@ Phases execute in numeric order: 13 → STOP (owner runs `LiveGmailTest`) → 14
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete | 2026-12-01 |
 | 12. SES Docs | v0.3.0 | 3/3 | Complete | 2026-12-04 |
 | 13. Gmail Transport and Google Tokens | v0.4.0 | 4/4 | In Progress | - |
-| 14. Live Findings and Gmail in the Serial-Mail Sample | v0.4.0 | 0/TBD | Not started | - |
+| 14. Live Findings and Gmail in the Serial-Mail Sample | v0.4.0 | 0/5 | Planned | - |
 | 15. Gmail Docs | v0.4.0 | 0/TBD | Not started | - |
