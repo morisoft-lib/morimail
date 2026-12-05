@@ -37,7 +37,7 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 
 ### Serial-mail sample (CLI)
 
-- [ ] **CLI-22**: `transport=gmail` in `account.properties` sends a campaign through Gmail in either auth mode (service-account key file path, or client ID with secret and refresh token read from named environment variables); mixed or missing keys fail pre-flight naming the key, never a value
+- [x] **CLI-22**: `transport=gmail` in `account.properties` sends a campaign through Gmail in either auth mode (service-account key file path, or client ID with secret and refresh token read from named environment variables); mixed or missing keys fail pre-flight naming the key, never a value
 - [ ] **CLI-23**: Pre-flight warns when a Gmail campaign has more than 500 rows (Gmail may accept and later drop mail over the daily quota)
 - [ ] **CLI-24**: Pre-flight fails in service-account mode when the account's from-address differs from the delegated mailbox
 - [ ] **CLI-25**: A `send` run, for any transport, stops with exit 3 after 3 consecutive rows that failed transiently after all retries
@@ -88,7 +88,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | GMAIL-05 | Phase 13 | Complete |
 | TEST-05 | Phase 13 | Complete |
 | TEST-06 | Phase 14 | Pending |
-| CLI-22 | Phase 14 | Pending |
+| CLI-22 | Phase 14 | Complete |
 | CLI-23 | Phase 14 | Pending |
 | CLI-24 | Phase 14 | Pending |
 | CLI-25 | Phase 14 | Pending |

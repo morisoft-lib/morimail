@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
-stopped_at: Phase 14 context gathered
-last_updated: "2026-12-05T10:31:13.483Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 13 execution started
-state_head: 1b7b4a8300cadaaf7170d88f70f62b560d8e9abb
+stopped_at: Completed 14-01-PLAN.md
+last_updated: "2026-12-05T10:54:22.828Z"
+last_activity: 2026-12-05
+last_activity_desc: Phase 14 execution started
+state_head: f513abd033327256fb7731e64532f0f19093240d
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 10
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 milestone)
 
 **Core value:** A consumer can send one templated mail with attachments through Microsoft Graph as an Entra app, through Amazon SES, or (from 0.4.0) through the Gmail API, using only the JDK and Jackson, and get back a clear error category (transient / permanent / auth-required) that tells them what to do next.
-**Current focus:** Phase 13 — Gmail Transport and Google Tokens
+**Current focus:** Phase 14 — Live Findings and Gmail in the Serial-Mail Sample
 
 ## Current Position
 
-Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — READY TO EXECUTE
-Plan: 4 of 4
+Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-12-04 — Phase 13 execution started
+Last activity: 2026-12-05 — Phase 14 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -115,6 +115,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 13 P02 | 10min | 2 tasks | 5 files |
 | Phase 13 P03 | 14min | 3 tasks | 11 files |
 | Phase 13 P04 | 14 min | 2 tasks | 3 files |
+| Phase 14 P01 | 25 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -137,6 +138,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - [Phase 13]: 13-02: expires_in above 31,536,000 is an unusable token answer (auth-required), not clamped
 - [Phase 13]: 13-03: baseUrl trailing slash dropped in the provider; validate stops measuring files once the running base64 sum passes 36,700,160 bytes
 - [Phase 13]: 13-04: a RuntimeException in a live Gmail case is rethrown as an AssertionError carrying only its class name, because GoogleCredentials key-file errors name the file path
+- [Phase 14]: AccountFile stays one record (16 components); SerialMail.mailer takes gmailBaseUrl and googleTokenEndpoint, null in realMailer; service-account subject is mailbox else from; mailbox check lives in AccountFile; transport matched exactly (graph, ses, gmail)
 
 ### Pending Todos
 
@@ -178,9 +180,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-05T08:30:20.702Z
-Stopped at: Phase 14 context gathered
-Resume file: .planning/phases/14-live-findings-and-gmail-in-the-serial-mail-sample/14-CONTEXT.md
+Last session: 2026-12-05T10:54:22.742Z
+Stopped at: Completed 14-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
