@@ -178,6 +178,7 @@ class GoogleCredentialsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "https://example.com:65536/token",
             "https://example.com:70000/token",
             "https://example.com:0/token",
             "https://u@example.com/token",

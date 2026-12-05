@@ -94,8 +94,8 @@ public final class GmailTransportProvider implements TransportProvider {
     /**
      * True for https, and for http only when the host is this machine (a test server). A query, a
      * fragment or user info is refused: the send path is appended to the text, so they would change
-     * where the token goes. A port outside 1 to 65535 is refused here, because the HTTP client would
-     * throw an unchecked exception on the first send.
+     * where the token goes. A port outside 1 to 65535 can never work: above 65535 the HTTP client
+     * throws an unchecked exception on the first send, and 0 can never connect.
      */
     private static boolean secureOrLoopback(URI uri) {
         String host = uri.getHost();
