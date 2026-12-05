@@ -161,6 +161,26 @@ class ExampleCampaignTest {
         assertThat(account.tenantId()).isNull();
     }
 
+    private static final Path GMAIL_ACCOUNT = CAMPAIGN.resolve("account-gmail.properties");
+
+    @Test
+    void gmailAccountFileHoldsOnlyExampleValues() {
+        List<String> problems = new ArrayList<>();
+
+        AccountFile account = AccountFile.read(GMAIL_ACCOUNT, name -> null, problems);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.id()).isEqualTo("gmail-main");
+        assertThat(account.transport()).isEqualTo("gmail");
+        assertThat(account.from()).endsWith("@example.com");
+        assertThat(account.clientId()).isEqualTo("0000000000-example.apps.googleusercontent.com");
+        assertThat(account.clientSecretEnv()).isEqualTo("MAIL_GMAIL_CLIENT_SECRET");
+        assertThat(account.refreshTokenEnv()).isEqualTo("MAIL_GMAIL_REFRESH_TOKEN");
+        assertThat(account.keyFile()).isNull();
+        assertThat(account.mailbox()).isNull();
+        assertThat(account.tenantId()).isNull();
+    }
+
     private static final Path DEV_ACCOUNT = Path.of("dev-account.properties");
     private static final Path DEV_SECRET_ACCOUNT = Path.of("dev-account-secret.properties");
     private static final Map<String, String> DEV_ENV = Map.of(

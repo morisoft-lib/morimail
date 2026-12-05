@@ -272,6 +272,26 @@ class GmailEndToEndTest {
     }
 
     @Test
+    void shippedExampleAccountSendsTheExampleCampaignThroughGmail() throws IOException {
+        stubToken();
+        stubSend();
+        Path journal = root.resolve("journal.jsonl");
+
+        SampleFixtures.Run run = runLimited(Path.of("example-campaign", "account-gmail.properties"), journal,
+                secrets());
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactlyElementsOf(ACCEPTED);
+        assertFiveGmailSends();
+        List<LoggedRequest> tokens = tokenRequests();
+        assertThat(tokens).hasSize(1);
+        assertThat(form(tokens.get(0))).containsEntry("client_id", CLIENT_ID);
+        assertThat(Path.of("example-campaign", "journal.jsonl")).doesNotExist();
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
     void threeRowsInARowThatFailTransientlyStopTheGmailRunWithExitThree() throws IOException {
         stubToken();
         stubSend();
