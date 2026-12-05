@@ -3,18 +3,22 @@ phase: 13
 review: 13-REVIEW.md
 titles: json
 findings:
+  - id: IN-02
+    severity: info
+    disposition: fixed
+    title: "`expires_in` range guard is bypassed by integers larger than `long`"
+  - id: IN-01
+    severity: info
+    disposition: skipped
+    title: "Token endpoint status mapping sends every non-2xx, non-429/5xx answer, and every unusable 2xx, to auth-required"
+  - id: IN-05
+    severity: info
+    disposition: fixed
+    title: "The comment on port 0 overstates the failure"
   - id: WR-01
     severity: warning
     disposition: fixed
     title: "`GoogleCredentials.tokenEndpoint` validates less than the sibling `baseUrl` check; a bad port escapes as an unchecked exception at send time"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "Token endpoint status mapping sends every non-2xx, non-429/5xx answer, and every unusable 2xx, to auth-required"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "`expires_in` range guard is bypassed by integers larger than `long`"
   - id: IN-03
     severity: info
     disposition: open
@@ -23,20 +27,21 @@ findings:
     severity: info
     disposition: open
     title: "Necessity (phantom requirement): the 998-character subject limit guards a state the writer cannot produce"
-open: 4
-total: 5
-recorded: 2026-12-04T20:48:54.566Z
+open: 2
+total: 6
+recorded: 2026-12-05T03:22:51.845Z
 ---
 
 # Phase 13: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | fixed | fixed in 8c2f2c8 (see 13-REVIEW-FIX.md) |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
+| IN-02 | info | fixed | 13-REVIEW-FIX.md |
+| IN-01 | info | skipped | 13-REVIEW-FIX.md |
+| IN-05 | info | fixed | 13-REVIEW-FIX.md |
+| WR-01 | warning | fixed | fixed in 8c2f2c8 (see 13-REVIEW-FIX.md) (not in the current review) |
+| IN-03 | info | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
