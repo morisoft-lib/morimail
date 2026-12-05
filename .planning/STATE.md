@@ -5,16 +5,16 @@ milestone_name: Gmail Transport
 current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
-stopped_at: Completed 14-01-PLAN.md
-last_updated: "2026-12-05T10:54:22.828Z"
+stopped_at: Completed 14-02-PLAN.md
+last_updated: "2026-12-05T11:03:20.438Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 14 execution started
-state_head: f513abd033327256fb7731e64532f0f19093240d
+state_head: a13724c8fed9154f90177f5dc6b0dd4edca4d55b
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 10
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 ## Current Position
 
 Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-05 — Phase 14 execution started
 
@@ -116,6 +116,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 13 P03 | 14min | 3 tasks | 11 files |
 | Phase 13 P04 | 14 min | 2 tasks | 3 files |
 | Phase 14 P01 | 25 min | 2 tasks | 9 files |
+| Phase 14 P02 | 8 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -139,6 +140,7 @@ v0.1.0, v0.2.0 and v0.3.0 decisions are archived in milestones/v0.*-ROADMAP.md, 
 - [Phase 13]: 13-03: baseUrl trailing slash dropped in the provider; validate stops measuring files once the running base64 sum passes 36,700,160 bytes
 - [Phase 13]: 13-04: a RuntimeException in a live Gmail case is rethrown as an AssertionError carrying only its class name, because GoogleCredentials key-file errors name the file path
 - [Phase 14]: AccountFile stays one record (16 components); SerialMail.mailer takes gmailBaseUrl and googleTokenEndpoint, null in realMailer; service-account subject is mailbox else from; mailbox check lives in AccountFile; transport matched exactly (graph, ses, gmail)
+- [Phase 14]: 14-02: a run stops with exit 3 after 3 rows in a row that failed transiently after all retries, in the shared send loop (every transport, fixed constant, no flag); Gmail 500-row warning counts first --limit rows minus journal-accepted rows, dry run counts without the journal
 
 ### Pending Todos
 
@@ -180,8 +182,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-05T10:54:22.742Z
-Stopped at: Completed 14-01-PLAN.md
+Last session: 2026-12-05T11:03:20.362Z
+Stopped at: Completed 14-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
