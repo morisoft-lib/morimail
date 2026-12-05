@@ -61,7 +61,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 14: Live Findings and Gmail in the Serial-Mail Sample** - Mapping, limits and Bcc handling corrected from the owner's live run, then `transport=gmail` in `account.properties` for both auth modes, Gmail pre-flight checks, and a stop after three transient rows in a row for every transport
 - [ ] **Phase 15: Gmail Docs** - `docs/gmail-setup.md` from an empty Google Cloud project to a sent campaign for both auth modes, and the spec, `docs/architecture.md` and README describing the Gmail transport with a live-status column
 
-> **HARD STOP between Phase 13 and Phase 14 (owner live test).** When Phase 13 is verified and committed, report to the owner and stop. Claude does not run the live test and sends no real mail. The owner runs `LiveGmailTest` with `-Plive` for both auth modes and reports sanitised results. Phases 14 and 15 do not start before that report. See the STOP checkpoint block under Phase 13.
+> **HARD STOP between Phase 13 and Phase 14 (owner live test).** When Phase 13 is verified and committed, report to the owner and stop. Claude does not run the live test and sends no real mail. The owner runs `LiveGmailTest` with `-Plive` for both auth modes and reports sanitised results. Phase 14's live-findings plans and Phase 15 do not start before that report; Phase 14's sample plans may run first (owner decision 2026-12-05). See the STOP checkpoint block under Phase 13.
 
 ## Phase Gates
 
@@ -120,7 +120,7 @@ Phases 14 and 15 start from this report. Three findings would bring a future req
 
 ### Phase 14: Live Findings and Gmail in the Serial-Mail Sample
 
-**Goal**: The Gmail transport behaves the way Gmail answered in the owner's live run, and a campaign author can send a serial mail through Gmail by pointing `account.properties` at a Gmail account in either auth mode. Starts only after the owner's live-test report from the Phase 13 STOP checkpoint.
+**Goal**: The Gmail transport behaves the way Gmail answered in the owner's live run, and a campaign author can send a serial mail through Gmail by pointing `account.properties` at a Gmail account in either auth mode. The live-findings plans start only after the owner's live-test report from the Phase 13 STOP checkpoint; the sample plans may run first (owner decision 2026-12-05).
 **Depends on**: Phase 13
 **Requirements**: TEST-06, CLI-22, CLI-23, CLI-24, CLI-25, CLI-26
 **Success Criteria** (what must be TRUE):
@@ -142,13 +142,13 @@ Plans (owner decision 2026-12-05: the sample plans first, the live-findings plan
 - [ ] 14-03-PLAN.md — The example Gmail account file sends as shipped (tracer); the two Gmail dev account files and their mention in `.env.sample`
 
 **Wave 4** *(blocked on Wave 3 completion; starts with a blocking checkpoint for the owner's live report)*
-- [ ] 14-04-PLAN.md — The live report recorded in 13-UAT.md, and 14-LIVE-FINDINGS.md row by row with one decision line each for the mapping, size limit, Bcc, blocked type and mailbox check (the owner decides what D-04 does not settle)
+- [ ] 14-04-PLAN.md — The live report recorded in 13-UAT.md, and 14-LIVE-FINDINGS.md row by row with one decision line each for the mapping, size limit, Bcc, token errors, blocked type and mailbox check (the owner decides what D-04 does not settle, at a declared checkpoint)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 14-05-PLAN.md — The error mapping, size limit and Bcc handling aligned with the findings, each correction test first, every error row keeping its WireMock test
+- [ ] 14-05-PLAN.md — The current Google pages read first, then the error mapping, token allow-list, size limit and Bcc handling aligned with the findings, each correction test first, every error row keeping its WireMock test
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 14-06-PLAN.md — The delegated-mailbox rule as the live run decided it, the corrected architecture bullets, and the phase gate
+- [ ] 14-06-PLAN.md — The delegated-mailbox rule as the live run decided it, the corrected architecture notes with the Google page differences, the phase gate, and the owner's push checked on Temurin 17 CI step by step
 **UI hint**: no
 
 **Notes for planning:**
@@ -202,5 +202,5 @@ Phases execute in numeric order: 13 → STOP (owner runs `LiveGmailTest`) → 14
 | 11. Live Findings and SES in the Serial-Mail Sample | v0.3.0 | 3/3 | Complete | 2026-12-01 |
 | 12. SES Docs | v0.3.0 | 3/3 | Complete | 2026-12-04 |
 | 13. Gmail Transport and Google Tokens | v0.4.0 | 4/4 | In Progress | - |
-| 14. Live Findings and Gmail in the Serial-Mail Sample | v0.4.0 | 0/5 | Planned | - |
+| 14. Live Findings and Gmail in the Serial-Mail Sample | v0.4.0 | 0/6 | Planned | - |
 | 15. Gmail Docs | v0.4.0 | 0/TBD | Not started | - |
