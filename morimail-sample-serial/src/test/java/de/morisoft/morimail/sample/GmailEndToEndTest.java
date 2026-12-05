@@ -270,6 +270,53 @@ class GmailEndToEndTest {
     }
 
     @Test
+    void threeRowsInARowThatFailTransientlyStopTheGmailRunWithExitThree() throws IOException {
+        stubToken();
+        stubSend();
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(1)
+                .willReturn(aResponse().withStatus(503).withBody("")));
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        List<Duration> waits = new ArrayList<>();
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(secrets()), waits,
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.exit()).isEqualTo(3);
+        List<String> expected = new ArrayList<>();
+        for (int row = 1; row <= 3; row++) {
+            String prefix = "[" + row + "/5] " + ADDRESSES[row - 1];
+            for (int retry = 1; retry <= 3; retry++) {
+                expected.add(prefix + " transient, retry " + retry + "/3 in 30s");
+            }
+            expected.add(prefix + " failed: TransientMailException: "
+                    + "Gmail send failed: HTTP 503, reason -, status -");
+        }
+        expected.add("accepted 0, skipped 0, failed 3");
+        assertThat(run.outLines()).containsExactlyElementsOf(expected);
+        assertThat(run.errLines()).containsExactly("Stopped: 3 rows in a row failed transiently "
+                + "after all retries; a rerun sends them again");
+        assertThat(waits).extracting(Duration::toSeconds).containsExactly(30L, 30L, 30L, 3L, 30L, 30L,
+                30L, 3L, 30L, 30L, 30L);
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(12);
+        for (LoggedRequest send : sends) {
+            assertThat(send.getBodyAsString()).doesNotContain("david@example.org")
+                    .doesNotContain("emma@example.org");
+        }
+        List<JsonNode> lines = SampleFixtures.journalLines(journal);
+        assertThat(lines).hasSize(12);
+        assertThat(lines).extracting(l -> l.get("outcome").asText()).containsExactly(
+                "transient", "transient", "transient", "failed",
+                "transient", "transient", "transient", "failed",
+                "transient", "transient", "transient", "failed");
+        assertThat(lines).extracting(l -> l.get("email").asText())
+                .doesNotContain("david@example.org", "emma@example.org");
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
     void serviceAccountKeyFileSendsTheExampleCampaignAsTheFromMailbox() throws IOException {
         stubToken();
         stubSend();

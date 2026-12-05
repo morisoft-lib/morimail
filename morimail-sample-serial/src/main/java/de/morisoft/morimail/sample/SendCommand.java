@@ -107,6 +107,8 @@ final class SendCommand implements Callable<Integer> {
     static final Duration MAX_RETRY_WAIT = Duration.ofMinutes(5);
     /** One attempt plus three retries. */
     static final int MAX_ATTEMPTS = 4;
+    /** A run stops after this many rows in a row that failed transiently after all retries. */
+    static final int MAX_TRANSIENT_ROWS = 3;
 
     private final Function<AccountFile, Mailer> mailerFactory;
     private final Consumer<Duration> sleep;
@@ -362,6 +364,7 @@ final class SendCommand implements Callable<Integer> {
         int accepted = 0;
         int skipped = 0;
         int failed = 0;
+        int transientRows = 0;
         boolean sentAny = false;
         int exit = 0;
         try {
@@ -384,6 +387,7 @@ final class SendCommand implements Callable<Integer> {
                         mailer.send(mails.get(i));
                         journal.append(key, email, "accepted", null);
                         accepted++;
+                        transientRows = 0;
                         out.println(prefix + " accepted");
                         break;
                     } catch (SenderRejectedException | AuthRequiredException e) {
@@ -400,6 +404,14 @@ final class SendCommand implements Callable<Integer> {
                             journal.append(key, email, "failed", e);
                             failed++;
                             out.println(prefix + " failed: " + describe(e));
+                            if (++transientRows == MAX_TRANSIENT_ROWS) {
+                                err.println("Stopped: " + MAX_TRANSIENT_ROWS + " rows in a row failed "
+                                        + "transiently after all retries; a rerun sends them again");
+                                out.println(counts(accepted, skipped, failed));
+                                out.flush();
+                                err.flush();
+                                return 3;
+                            }
                             break;
                         }
                         Duration retry = e.retryAfter().orElse(DEFAULT_RETRY_WAIT);
@@ -413,6 +425,7 @@ final class SendCommand implements Callable<Integer> {
                     } catch (MailException e) {
                         journal.append(key, email, "failed", e);
                         failed++;
+                        transientRows = 0;
                         out.println(prefix + " failed: " + describe(e));
                         break;
                     }

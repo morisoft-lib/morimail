@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +27,13 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class FailureHandlingTest {
+
+    private static final String FOUR_ROWS = String.join("\n",
+            "email,firstName,city",
+            "anna@example.org,Anna,Berlin",
+            "ben@example.org,Ben,Hamburg",
+            "clara@example.org,Clara,Köln",
+            "dora@example.org,Dora,Bonn") + "\n";
 
     @TempDir
     Path root;
@@ -127,6 +135,38 @@ class FailureHandlingTest {
         assertThat(rec.attempts()).isEqualTo(6);
         assertThat(waits).containsExactly(Duration.ofSeconds(30), Duration.ofSeconds(30),
                 Duration.ofSeconds(30), Duration.ofSeconds(3), Duration.ofSeconds(3));
+    }
+
+    @Test
+    void threeRowsInARowThatFailTransientlyStopTheRunWithExitThree() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, FOUR_ROWS);
+        MailAccount recording = SampleFixtures.recordingAccount();
+        RecordingTransport rec = (RecordingTransport) recording.transport();
+        MailException[] busy = new MailException[12];
+        Arrays.setAll(busy, i -> new TransientMailException("busy"));
+        rec.failNext(busy);
+
+        SampleFixtures.Run run = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                args(account, campaign));
+
+        assertThat(run.exit()).isEqualTo(3);
+        List<String> expected = new ArrayList<>();
+        for (String name : List.of("anna", "ben", "clara")) {
+            String prefix = "[" + (expected.size() / 4 + 1) + "/4] " + name + "@example.org";
+            for (int retry = 1; retry <= 3; retry++) {
+                expected.add(prefix + " transient, retry " + retry + "/3 in 30s");
+            }
+            expected.add(prefix + " failed: TransientMailException: busy");
+        }
+        expected.add("accepted 0, skipped 0, failed 3");
+        assertThat(run.outLines()).containsExactlyElementsOf(expected);
+        assertThat(run.errLines()).containsExactly("Stopped: 3 rows in a row failed transiently "
+                + "after all retries; a rerun sends them again");
+        assertThat(rec.attempts()).isEqualTo(12);
+        List<JsonNode> journal = SampleFixtures.journalLines(campaign.resolve("journal.jsonl"));
+        assertThat(journal).hasSize(12);
+        assertThat(journal).extracting(l -> l.get("email").asText()).doesNotContain("dora@example.org");
     }
 
     static List<MailException> permanentFailures() {
