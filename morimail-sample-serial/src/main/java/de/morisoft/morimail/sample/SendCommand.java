@@ -49,9 +49,14 @@ import picocli.CommandLine.Spec;
                 + "and body.html refers to it as cid:NAME, so logo.png is cid:logo.",
                 "A mail that is in flight when the run is stopped has no journal line, "
                 + "so the next run sends it again.",
+                "A run stops with exit 3 after " + SendCommand.MAX_TRANSIENT_ROWS + " rows in a row "
+                + "that failed transiently after all retries; an accepted or permanently failed "
+                + "row starts the count again, and a row the journal skips does not count.",
                 "Exit codes: 0 nothing failed, 1 a mail failed or the journal could not be "
                 + "written, 2 a pre-flight or argument problem, 3 the run was stopped by a "
-                + "rejected sender or required authentication."})
+                + "rejected sender or required authentication, or after "
+                + SendCommand.MAX_TRANSIENT_ROWS + " rows in a row that failed transiently "
+                + "after all retries."})
 final class SendCommand implements Callable<Integer> {
 
     @Spec

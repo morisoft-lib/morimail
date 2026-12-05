@@ -15,6 +15,7 @@ import de.morisoft.morimail.SenderRejectedException;
 import de.morisoft.morimail.TransientMailException;
 import de.morisoft.morimail.test.RecordingTransport;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -34,6 +35,14 @@ class FailureHandlingTest {
             "ben@example.org,Ben,Hamburg",
             "clara@example.org,Clara,Köln",
             "dora@example.org,Dora,Bonn") + "\n";
+
+    private static final String FIVE_ROWS = String.join("\n",
+            "email,firstName,city",
+            "anna@example.org,Anna,Berlin",
+            "ben@example.org,Ben,Hamburg",
+            "clara@example.org,Clara,Köln",
+            "david@example.org,David,Bonn",
+            "emma@example.org,Emma,Essen") + "\n";
 
     @TempDir
     Path root;
@@ -167,6 +176,140 @@ class FailureHandlingTest {
         List<JsonNode> journal = SampleFixtures.journalLines(campaign.resolve("journal.jsonl"));
         assertThat(journal).hasSize(12);
         assertThat(journal).extracting(l -> l.get("email").asText()).doesNotContain("dora@example.org");
+    }
+
+    /** The four stdout lines of a row that fails transiently on every attempt. */
+    private static List<String> transientRow(int row, int total, String email) {
+        String prefix = "[" + row + "/" + total + "] " + email;
+        return List.of(prefix + " transient, retry 1/3 in 30s",
+                prefix + " transient, retry 2/3 in 30s",
+                prefix + " transient, retry 3/3 in 30s",
+                prefix + " failed: TransientMailException: busy");
+    }
+
+    private static void failTransiently(RecordingTransport rec, String... emails) {
+        for (String email : emails) {
+            rec.failFor(email, new TransientMailException("busy"));
+        }
+    }
+
+    /** Writes one accepted journal line per address, under the key of the campaign named campaign. */
+    private static void writeAccepted(Path file, String... emails) throws IOException {
+        StringBuilder lines = new StringBuilder();
+        for (String email : emails) {
+            lines.append("{\"key\":\"").append(Journal.key("campaign", email)).append("\",\"email\":\"")
+                    .append(email).append("\",\"timestamp\":\"2026-01-01T00:00:00Z\","
+                            + "\"outcome\":\"accepted\"}\n");
+        }
+        Files.writeString(file, lines.toString());
+    }
+
+    static List<Arguments> rowsThatStartTheCountAgain() {
+        return List.of(
+                Arguments.of(null, "accepted", "accepted 1, skipped 0, failed 4"),
+                Arguments.of(new PermanentMailException("no such recipient"),
+                        "failed: PermanentMailException: no such recipient",
+                        "accepted 0, skipped 0, failed 5"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rowsThatStartTheCountAgain")
+    void anAcceptedOrPermanentlyFailedRowStartsTheCountAgain(MailException clara, String claraLine,
+            String counts) throws IOException {
+        Path account = SampleFixtures.writeAccount(root, ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, FIVE_ROWS);
+        MailAccount recording = SampleFixtures.recordingAccount();
+        RecordingTransport rec = (RecordingTransport) recording.transport();
+        failTransiently(rec, "anna@example.org", "ben@example.org", "david@example.org",
+                "emma@example.org");
+        if (clara != null) {
+            rec.failFor("clara@example.org", clara);
+        }
+
+        SampleFixtures.Run run = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                args(account, campaign));
+
+        assertThat(run.exit()).isEqualTo(1);
+        List<String> expected = new ArrayList<>();
+        expected.addAll(transientRow(1, 5, "anna@example.org"));
+        expected.addAll(transientRow(2, 5, "ben@example.org"));
+        expected.add("[3/5] clara@example.org " + claraLine);
+        expected.addAll(transientRow(4, 5, "david@example.org"));
+        expected.addAll(transientRow(5, 5, "emma@example.org"));
+        expected.add(counts);
+        assertThat(run.outLines()).containsExactlyElementsOf(expected);
+        assertThat(run.errLines()).isEmpty();
+    }
+
+    @Test
+    void rowsTheJournalSkipsNeitherCountNorResetTheStop() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, FIVE_ROWS);
+        writeAccepted(campaign.resolve("journal.jsonl"), "clara@example.org");
+        MailAccount recording = SampleFixtures.recordingAccount();
+        RecordingTransport rec = (RecordingTransport) recording.transport();
+        failTransiently(rec, "anna@example.org", "ben@example.org", "david@example.org",
+                "emma@example.org");
+
+        SampleFixtures.Run run = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                args(account, campaign));
+
+        assertThat(run.exit()).isEqualTo(3);
+        List<String> expected = new ArrayList<>();
+        expected.addAll(transientRow(1, 5, "anna@example.org"));
+        expected.addAll(transientRow(2, 5, "ben@example.org"));
+        expected.add("[3/5] clara@example.org skipped (journal)");
+        expected.addAll(transientRow(4, 5, "david@example.org"));
+        expected.add("accepted 0, skipped 1, failed 3");
+        assertThat(run.outLines()).containsExactlyElementsOf(expected);
+        assertThat(run.errLines()).containsExactly("Stopped: 3 rows in a row failed transiently "
+                + "after all retries; a rerun sends them again");
+        assertThat(rec.attempts()).isEqualTo(12);
+        assertThat(SampleFixtures.journalLines(campaign.resolve("journal.jsonl")))
+                .extracting(l -> l.get("email").asText()).doesNotContain("emma@example.org");
+    }
+
+    @Test
+    void fewerThanThreeTransientRowsNeverStopTheRun() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, THREE_ROWS);
+        MailAccount recording = SampleFixtures.recordingAccount();
+        failTransiently((RecordingTransport) recording.transport(), "anna@example.org",
+                "ben@example.org", "clara@example.org");
+        List<String> expected = new ArrayList<>();
+        expected.addAll(transientRow(1, 2, "anna@example.org"));
+        expected.addAll(transientRow(2, 2, "ben@example.org"));
+        expected.add("accepted 0, skipped 0, failed 2");
+
+        // Three rows with --limit 2: only two rows are to be sent.
+        SampleFixtures.Run limited = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign", campaign.toString(),
+                "--journal", root.resolve("limited.jsonl").toString(), "--limit", "2");
+        assertThat(limited.exit()).isEqualTo(1);
+        assertThat(limited.outLines()).containsExactlyElementsOf(expected);
+        assertThat(limited.errLines()).isEmpty();
+
+        // A campaign of two rows.
+        Path twoRows = SampleFixtures.writeCampaign(root.resolve("two"), String.join("\n",
+                "email,firstName,city",
+                "anna@example.org,Anna,Berlin",
+                "ben@example.org,Ben,Hamburg") + "\n");
+        SampleFixtures.Run two = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign", twoRows.toString(),
+                "--journal", root.resolve("two.jsonl").toString());
+        assertThat(two.exit()).isEqualTo(1);
+        assertThat(two.outLines()).containsExactlyElementsOf(expected);
+        assertThat(two.errLines()).isEmpty();
+
+        // A run in which the journal skips every row has nothing to count.
+        Path journal = root.resolve("all.jsonl");
+        writeAccepted(journal, "anna@example.org", "ben@example.org", "clara@example.org");
+        SampleFixtures.Run skipped = SampleFixtures.run(a -> Mailer.of(recording), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign", campaign.toString(),
+                "--journal", journal.toString());
+        assertThat(skipped.exit()).isZero();
+        assertThat(skipped.outLines()).endsWith("accepted 0, skipped 3, failed 0");
+        assertThat(skipped.errLines()).isEmpty();
     }
 
     static List<MailException> permanentFailures() {

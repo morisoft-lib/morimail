@@ -1,6 +1,7 @@
 package de.morisoft.morimail.sample;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import de.morisoft.morimail.Mailer;
 import java.io.IOException;
@@ -313,6 +315,87 @@ class GmailEndToEndTest {
                 "transient", "transient", "transient", "failed");
         assertThat(lines).extracting(l -> l.get("email").asText())
                 .doesNotContain("david@example.org", "emma@example.org");
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
+    void transientFailureIsRetriedAndThenAccepted() throws IOException {
+        stubToken();
+        stubSend();
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(1)
+                .inScenario("retry").whenScenarioStateIs(Scenario.STARTED).willSetStateTo("recovered")
+                .willReturn(aResponse().withStatus(503).withHeader("Retry-After", "7").withBody("")));
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        List<Duration> waits = new ArrayList<>();
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(secrets()), waits,
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactly(
+                "[1/5] anna@example.org transient, retry 1/3 in 7s",
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org accepted",
+                "[4/5] david@example.org accepted",
+                "[5/5] emma@example.org accepted",
+                "accepted 5, skipped 0, failed 0");
+        assertThat(waits).containsExactly(Duration.ofSeconds(7), Duration.ofSeconds(3),
+                Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ofSeconds(3));
+        assertThat(sendRequests()).hasSize(6);
+        List<JsonNode> lines = SampleFixtures.journalLines(journal);
+        assertThat(lines).hasSize(6);
+        assertThat(lines.get(0).get("outcome").asText()).isEqualTo("transient");
+        assertThat(lines.get(0).path("errorMessage").asText())
+                .isEqualTo("Gmail send failed: HTTP 503, reason -, status -");
+        assertThat(lines.subList(1, 6)).allMatch(line -> line.get("outcome").asText().equals("accepted"));
+        assertNoCredentials(run, journal);
+    }
+
+    @Test
+    void authFailureStopsTheRunWithExitThree() throws IOException {
+        stubToken();
+        stubSend();
+        stubFor(post(urlEqualTo(SEND_PATH)).atPriority(1)
+                .withRequestBody(containing("\r\nTo: clara@example.org\r\n"))
+                .willReturn(aResponse().withStatus(403)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":{\"code\":403,\"message\":\"Delegation denied for "
+                                + "newsletter@example.com\",\"errors\":[{\"reason\":\"forbidden\"}],"
+                                + "\"status\":\"PERMISSION_DENIED\"}}")));
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        String message = "AuthRequiredException: Gmail send failed: HTTP 403, reason forbidden, "
+                + "status PERMISSION_DENIED";
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(secrets()), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.exit()).isEqualTo(3);
+        assertThat(run.outLines()).containsExactly(
+                "[1/5] anna@example.org accepted",
+                "[2/5] ben@example.org accepted",
+                "[3/5] clara@example.org failed: " + message,
+                "accepted 2, skipped 0, failed 1");
+        assertThat(run.errLines()).containsExactly("Stopped: " + message);
+        assertThat(run.out()).doesNotContain("Delegation denied");
+        assertThat(run.err()).doesNotContain("Delegation denied");
+        List<JsonNode> lines = SampleFixtures.journalLines(journal);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(2).get("email").asText()).isEqualTo("clara@example.org");
+        assertThat(lines.get(2).get("outcome").asText()).isEqualTo("failed");
+        assertThat(lines.get(2).path("errorClass").asText()).isEqualTo("AuthRequiredException");
+        assertThat(Files.readString(journal)).doesNotContain("Delegation denied");
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(3);
+        for (LoggedRequest send : sends) {
+            assertThat(send.getBodyAsString()).doesNotContain("david@example.org")
+                    .doesNotContain("emma@example.org");
+        }
         assertNoCredentials(run, journal);
     }
 

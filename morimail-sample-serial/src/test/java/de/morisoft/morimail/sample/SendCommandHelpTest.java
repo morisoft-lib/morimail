@@ -46,6 +46,20 @@ class SendCommandHelpTest {
     }
 
     @Test
+    void sendUsageStatesTheTransientRowStop() {
+        String usage = SerialMail.commandLine(SerialMail::realMailer, sleep -> { }, name -> null)
+                .getSubcommands().get("send").getUsageMessage(CommandLine.Help.Ansi.OFF);
+        String flat = usage.replaceAll("\\s+", " ");
+
+        assertThat(flat).contains("A run stops with exit 3 after 3 rows in a row that failed "
+                + "transiently after all retries");
+        assertThat(flat).contains("an accepted or permanently failed row starts the count again");
+        assertThat(flat).contains("a row the journal skips does not count");
+        assertThat(flat).contains("3 the run was stopped by a rejected sender or required "
+                + "authentication, or after 3 rows in a row that failed transiently after all retries");
+    }
+
+    @Test
     void sendHelpPrintsTheUsageAndExitsZero() {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
