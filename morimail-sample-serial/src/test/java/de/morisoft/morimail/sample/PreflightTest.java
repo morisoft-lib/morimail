@@ -38,8 +38,119 @@ class PreflightTest {
     private static final String INVALID_ADDRESS = "recipients.csv line 3: to[0]: "
             + "email must contain exactly one '@' with text before and after it";
 
+    // The account id is main, so the recording Mailer resolves the mails.
+    private static final String GMAIL_ACCOUNT = String.join("\n",
+            "account.id=main",
+            "transport=gmail",
+            "from=newsletter@example.com",
+            "clientId=0000000000-example.apps.googleusercontent.com",
+            "clientSecretEnv=MAIL_GMAIL_CLIENT_SECRET",
+            "refreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN") + "\n";
+
+    private static final String GMAIL_LIMIT_TEXT = "Gmail may accept mail over the account's daily "
+            + "sending limit and drop it later";
+
     @TempDir
     Path root;
+
+    /** A campaign CSV with n rows r1@example.org to rN@example.org. */
+    private static String rows(int n) {
+        StringBuilder csv = new StringBuilder("email,firstName,city\n");
+        for (int i = 1; i <= n; i++) {
+            csv.append("r").append(i).append("@example.org,R,Berlin\n");
+        }
+        return csv.toString();
+    }
+
+    private SampleFixtures.Run runRecording(Path account, Path campaign, String... more) {
+        List<String> args = new ArrayList<>(List.of("send", "--account", account.toString(),
+                "--campaign", campaign.toString()));
+        args.addAll(List.of(more));
+        return SampleFixtures.run(a -> Mailer.of(SampleFixtures.recordingAccount()),
+                new ArrayList<>(), args.toArray(new String[0]));
+    }
+
+    @Test
+    void gmailRunWithMoreThan500RowsToSendIsWarnedAbout() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, GMAIL_ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, rows(501));
+
+        SampleFixtures.Run run = runRecording(account, campaign);
+
+        assertThat(run.exit()).isZero();
+        assertThat(run.errLines()).containsExactly("warning: this run has 501 rows to send through "
+                + "Gmail, more than 500; " + GMAIL_LIMIT_TEXT);
+        assertThat(run.outLines()).last().isEqualTo("accepted 501, skipped 0, failed 0");
+    }
+
+    @Test
+    void exactly500RowsToSendAreNotWarnedAbout() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, GMAIL_ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, rows(500));
+
+        SampleFixtures.Run run = runRecording(account, campaign);
+
+        assertThat(run.exit()).isZero();
+        assertThat(run.err()).isEmpty();
+        assertThat(run.outLines()).last().isEqualTo("accepted 500, skipped 0, failed 0");
+    }
+
+    @Test
+    void theLimitAndTheJournalLowerTheCount() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, GMAIL_ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, rows(501));
+
+        SampleFixtures.Run limited = runRecording(account, campaign, "--limit", "500",
+                "--journal", root.resolve("limited.jsonl").toString());
+
+        assertThat(limited.exit()).isZero();
+        assertThat(limited.err()).isEmpty();
+        assertThat(limited.outLines()).last().isEqualTo("accepted 500, skipped 0, failed 0");
+
+        Files.writeString(campaign.resolve("journal.jsonl"), "{\"key\":\""
+                + Journal.key("campaign", "r1@example.org") + "\",\"email\":\"r1@example.org\","
+                + "\"timestamp\":\"2026-01-01T00:00:00Z\",\"outcome\":\"accepted\"}\n");
+        SampleFixtures.Run journaled = runRecording(account, campaign);
+
+        assertThat(journaled.exit()).isZero();
+        assertThat(journaled.err()).isEmpty();
+        assertThat(journaled.outLines()).last().isEqualTo("accepted 500, skipped 1, failed 0");
+    }
+
+    @Test
+    void aGmailDryRunWithMoreThan500RowsIsWarnedAbout() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, GMAIL_ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, rows(501));
+        Path out = root.resolve("out");
+
+        SampleFixtures.Run run = runRecording(account, campaign, "--dry-run", "--out", out.toString());
+
+        assertThat(run.exit()).isZero();
+        assertThat(run.errLines()).containsExactly("warning: a real run would send up to 501 rows "
+                + "through Gmail, more than 500 (a dry run does not read the journal); " + GMAIL_LIMIT_TEXT);
+        assertThat(out).isDirectory();
+
+        SampleFixtures.Run limited = runRecording(account, campaign, "--dry-run", "--limit", "500",
+                "--out", root.resolve("out2").toString());
+
+        assertThat(limited.exit()).isZero();
+        assertThat(limited.err()).isEmpty();
+    }
+
+    @Test
+    void otherTransportsAreNotWarnedAbout() throws IOException {
+        Path account = SampleFixtures.writeAccount(root, ACCOUNT);
+        Path campaign = SampleFixtures.writeCampaign(root, rows(501));
+
+        SampleFixtures.Run real = runRecording(account, campaign);
+        SampleFixtures.Run dry = runRecording(account, campaign, "--dry-run", "--out",
+                root.resolve("out").toString());
+
+        assertThat(real.exit()).isZero();
+        assertThat(real.err()).isEmpty();
+        assertThat(dry.exit()).isZero();
+        assertThat(dry.err()).isEmpty();
+    }
 
     @Test
     void brokenCampaignReportsEveryProblemTogether() throws IOException {

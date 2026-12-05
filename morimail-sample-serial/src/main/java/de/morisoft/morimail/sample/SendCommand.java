@@ -114,6 +114,8 @@ final class SendCommand implements Callable<Integer> {
     static final int MAX_ATTEMPTS = 4;
     /** A run stops after this many rows in a row that failed transiently after all retries. */
     static final int MAX_TRANSIENT_ROWS = 3;
+    /** A Gmail run with more rows than this to send gets a pre-flight warning. */
+    static final int GMAIL_WARNING_ROWS = 500;
 
     private final Function<AccountFile, Mailer> mailerFactory;
     private final Consumer<Duration> sleep;
@@ -252,6 +254,24 @@ final class SendCommand implements Callable<Integer> {
             } catch (IOException e) {
                 problems.add("journal " + journalPath + " cannot be opened: "
                         + e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
+        }
+
+        if (problems.isEmpty() && "gmail".equals(account.transport())) {
+            int rows = campaign.rows().size();
+            int toSend = 0;
+            for (int i = 0; i < (limit == null ? rows : Math.min(limit, rows)); i++) {
+                // A dry run does not open the journal, so it counts every row.
+                if (journal == null
+                        || !journal.isAccepted(Journal.key(id, campaign.rows().get(i).email()))) {
+                    toSend++;
+                }
+            }
+            if (toSend > GMAIL_WARNING_ROWS) {
+                warnings.add((dryRun ? "a real run would send up to " : "this run has ") + toSend
+                        + " rows" + (dryRun ? "" : " to send") + " through Gmail, more than "
+                        + GMAIL_WARNING_ROWS + (dryRun ? " (a dry run does not read the journal)" : "")
+                        + "; Gmail may accept mail over the account's daily sending limit and drop it later");
             }
         }
 
