@@ -5,10 +5,10 @@ milestone_name: Gmail Transport
 current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
-stopped_at: Completed 14-03-PLAN.md
+stopped_at: "14-04 Task 1 checkpoint: waiting for the owner's live Gmail report (13-UAT.md test 2); 14-05 and 14-06 wait on 14-04"
 last_updated: "2026-12-05T11:07:57.509Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 14 execution started
+last_activity_desc: Plans 14-01..14-03 done, CI green on 0df6247; paused at the 14-04 live-report checkpoint
 state_head: 333a1a840b4bb08cb817cd112ce7c56298329e78
 progress:
   total_phases: 3
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 
 Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
 Plan: 4 of 6
-Status: Ready to execute
-Last activity: 2026-12-05 — Phase 14 execution started
+Status: Paused at checkpoint (14-04 Task 1, owner live Gmail report)
+Last activity: 2026-12-05 — 14-01..14-03 complete, CI run 47518224859 green on Temurin 17; waiting for the owner's live Gmail report
 
 Progress: [░░░░░░░░░░] 0%
 
