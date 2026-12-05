@@ -33,7 +33,7 @@ Research: `.planning/research/SUMMARY.md` (2026-12-04). Gmail behaviour marked "
 ### Live test (TEST)
 
 - [x] **TEST-05**: The owner has one command (`LiveGmailTest`, tag `live`, skipped without variables) that sends through both auth modes and prints one report-safe line per case: plain, umlaut, attachment, inline image, Bcc, a foreign From, a size ladder, an optional blocked attachment type (behind its own variable), and the error rows the owner can provoke (wrong secret, revoked refresh token, missing delegation)
-- [ ] **TEST-06**: The live findings (Bcc stripped or not, From kept or rewritten, real size ceiling, `Message-ID`, error rows) are recorded and the mapping, limits and Bcc handling corrected before the sample and docs phases
+- [ ] **TEST-06**: The live findings (Bcc stripped or not, From kept or rewritten, real size ceiling, `Message-ID`, error rows) are recorded and the mapping, limits and Bcc handling corrected; the live-findings plans start after the owner's live report, the sample plans may run first (owner decision 2026-12-05), and the docs phase follows the findings
 
 ### Serial-mail sample (CLI)
 
