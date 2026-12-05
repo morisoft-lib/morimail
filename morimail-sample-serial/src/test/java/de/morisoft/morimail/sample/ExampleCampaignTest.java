@@ -279,6 +279,93 @@ class ExampleCampaignTest {
                 "Pre-flight failed with 3 problem(s); nothing was sent.");
     }
 
+    private static final Path DEV_GMAIL_SA_ACCOUNT = Path.of("dev-account-gmail-sa.properties");
+    private static final Path DEV_GMAIL_RT_ACCOUNT = Path.of("dev-account-gmail-rt.properties");
+    private static final Map<String, String> DEV_GMAIL_ENV = Map.of(
+            "MORIMAIL_DEV_GMAIL_SA_SUBJECT", "sender@example.com",
+            "MORIMAIL_DEV_GMAIL_SA_KEY_FILE", "/path/outside/repo/gmail-sa-key.json",
+            "MORIMAIL_DEV_GMAIL_RT_CLIENT_ID", "0000000000-example.apps.googleusercontent.com",
+            "MORIMAIL_DEV_GMAIL_RT_FROM", "sender@example.com");
+
+    @Test
+    void devGmailServiceAccountFileReadsTheDevelopmentVariables() {
+        List<String> problems = new ArrayList<>();
+
+        AccountFile account = AccountFile.read(DEV_GMAIL_SA_ACCOUNT, DEV_GMAIL_ENV::get, problems);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.id()).isEqualTo("gmail-sa-dev");
+        assertThat(account.transport()).isEqualTo("gmail");
+        assertThat(account.from()).isEqualTo("sender@example.com");
+        assertThat(account.keyFile()).isEqualTo("/path/outside/repo/gmail-sa-key.json");
+        assertThat(account.mailbox()).isNull();
+        assertThat(account.clientId()).isNull();
+    }
+
+    @Test
+    void devGmailRefreshTokenFileReadsTheDevelopmentVariables() {
+        List<String> problems = new ArrayList<>();
+
+        AccountFile account = AccountFile.read(DEV_GMAIL_RT_ACCOUNT, DEV_GMAIL_ENV::get, problems);
+
+        assertThat(problems).isEmpty();
+        assertThat(account.id()).isEqualTo("gmail-rt-dev");
+        assertThat(account.transport()).isEqualTo("gmail");
+        assertThat(account.clientId()).isEqualTo("0000000000-example.apps.googleusercontent.com");
+        assertThat(account.from()).isEqualTo("sender@example.com");
+        assertThat(account.clientSecretEnv()).isEqualTo("MORIMAIL_DEV_GMAIL_RT_CLIENT_SECRET");
+        assertThat(account.refreshTokenEnv()).isEqualTo("MORIMAIL_DEV_GMAIL_RT_REFRESH_TOKEN");
+        assertThat(account.keyFile()).isNull();
+    }
+
+    @Test
+    void devGmailServiceAccountDryRunNamesEveryUnsetVariable() {
+        SampleFixtures.Run run = SampleFixtures.run(a -> {
+            throw new AssertionError("a dry run must not build a Mailer");
+        }, new ArrayList<>(), "send", "--dry-run", "--account", DEV_GMAIL_SA_ACCOUNT.toString(),
+                "--campaign", CAMPAIGN.toString(), "--out", root.resolve("out").toString());
+
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(
+                "dev-account-gmail-sa.properties: key 'from' uses ${MORIMAIL_DEV_GMAIL_SA_SUBJECT}, "
+                        + "which is not set or is blank",
+                "dev-account-gmail-sa.properties: key 'keyFile' uses ${MORIMAIL_DEV_GMAIL_SA_KEY_FILE}, "
+                        + "which is not set or is blank",
+                "Pre-flight failed with 2 problem(s); nothing was sent.");
+    }
+
+    @Test
+    void devGmailRefreshTokenDryRunNamesEveryUnsetVariable() {
+        SampleFixtures.Run run = SampleFixtures.run(a -> {
+            throw new AssertionError("a dry run must not build a Mailer");
+        }, new ArrayList<>(), "send", "--dry-run", "--account", DEV_GMAIL_RT_ACCOUNT.toString(),
+                "--campaign", CAMPAIGN.toString(), "--out", root.resolve("out").toString());
+
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(run.errLines()).containsExactly(
+                "dev-account-gmail-rt.properties: key 'clientId' uses ${MORIMAIL_DEV_GMAIL_RT_CLIENT_ID}, "
+                        + "which is not set or is blank",
+                "dev-account-gmail-rt.properties: key 'from' uses ${MORIMAIL_DEV_GMAIL_RT_FROM}, "
+                        + "which is not set or is blank",
+                "Pre-flight failed with 2 problem(s); nothing was sent.");
+    }
+
+    @Test
+    void devGmailAccountDryRunsUseTheDevelopmentVariables() {
+        AtomicInteger factoryCalls = new AtomicInteger();
+
+        for (Path account : List.of(DEV_GMAIL_SA_ACCOUNT, DEV_GMAIL_RT_ACCOUNT)) {
+            SampleFixtures.Run run = SampleFixtures.run(DEV_GMAIL_ENV::get, a -> {
+                factoryCalls.incrementAndGet();
+                throw new AssertionError("a dry run must not build a Mailer");
+            }, new ArrayList<>(), "send", "--dry-run", "--account", account.toString(),
+                    "--campaign", CAMPAIGN.toString(), "--out", root.resolve("out").toString());
+
+            assertThat(run.exit()).as(account + ": " + run.err()).isZero();
+        }
+        assertThat(factoryCalls).hasValue(0);
+    }
+
     @Test
     void devSecretAccountFileReadsTheDevelopmentVariables() {
         List<String> problems = new ArrayList<>();
