@@ -1,0 +1,276 @@
+package de.morisoft.morimail.sample;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import de.morisoft.morimail.Mailer;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The sample sends the example campaign through a Gmail account in both auth modes, with WireMock
+ * as Gmail and as Google's token endpoint.
+ */
+@WireMockTest
+class GmailEndToEndTest {
+
+    private static final String SEND_PATH = "/upload/gmail/v1/users/me/messages/send?uploadType=media";
+    private static final String TOKEN_PATH = "/token";
+    private static final String SCOPE = "https://www.googleapis.com/auth/gmail.send";
+    private static final String ACCESS_TOKEN = "e2e-gmail-token";
+    private static final String CLIENT_ID = "0000000000-example.apps.googleusercontent.com";
+    private static final String CLIENT_SECRET = "Sentinel-client-secret-5b2d";
+    private static final String REFRESH_TOKEN = "Sentinel-refresh-token-5b2d";
+    private static final String KEY_ID = "Sentinel-key-id-5b2d";
+    private static final String SERVICE_EMAIL = "svc@example.com";
+    private static final String[] ADDRESSES = {"anna@example.org", "ben@example.org",
+            "clara@example.org", "david@example.org", "emma@example.org"};
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String RT_ACCOUNT = String.join("\n",
+            "account.id=gmail-main",
+            "transport=gmail",
+            "from=newsletter@example.com",
+            "clientId=" + CLIENT_ID,
+            "clientSecretEnv=MAIL_GMAIL_CLIENT_SECRET",
+            "refreshTokenEnv=MAIL_GMAIL_REFRESH_TOKEN") + "\n";
+
+    /** A throwaway key made at run time; nothing of it is stored anywhere but in the temp directory. */
+    private static final KeyPair KEYS = newKeys();
+    private static final String PRIVATE_KEY_LINE = pemBody(KEYS).substring(0, 64);
+
+    @TempDir
+    Path root;
+
+    private String baseUrl;
+
+    @BeforeEach
+    void setUp(WireMockRuntimeInfo wm) {
+        baseUrl = wm.getHttpBaseUrl();
+    }
+
+    private static KeyPair newKeys() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String pemBody(KeyPair keys) {
+        return Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
+                .encodeToString(keys.getPrivate().getEncoded());
+    }
+
+    private Function<AccountFile, Mailer> factory(Map<String, String> env) {
+        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", baseUrl, baseUrl,
+                URI.create(baseUrl + TOKEN_PATH));
+    }
+
+    private static Map<String, String> secrets() {
+        return Map.of("MAIL_GMAIL_CLIENT_SECRET", CLIENT_SECRET, "MAIL_GMAIL_REFRESH_TOKEN", REFRESH_TOKEN);
+    }
+
+    /** Writes root/keys/key.json as Google issues it and returns its path. */
+    private Path writeKeyFile() throws IOException {
+        ObjectNode json = MAPPER.createObjectNode();
+        json.put("type", "service_account");
+        json.put("project_id", "example-project");
+        json.put("private_key_id", KEY_ID);
+        json.put("private_key", "-----BEGIN PRIVATE KEY-----\n" + pemBody(KEYS) + "\n-----END PRIVATE KEY-----\n");
+        json.put("client_email", SERVICE_EMAIL);
+        json.put("client_id", "0".repeat(21));
+        json.put("token_uri", "https://example.org/elsewhere");
+        Path file = root.resolve("keys").resolve("key.json");
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, MAPPER.writeValueAsString(json));
+    }
+
+    private static String saAccount(Path keyFile, String... extraLines) {
+        List<String> lines = new ArrayList<>(List.of(
+                "account.id=gmail-sa",
+                "transport=gmail",
+                "from=newsletter@example.com",
+                "keyFile=" + keyFile.toString().replace('\\', '/')));
+        lines.addAll(List.of(extraLines));
+        return String.join("\n", lines) + "\n";
+    }
+
+    private static void stubToken() {
+        stubFor(post(urlEqualTo(TOKEN_PATH)).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"access_token\":\"" + ACCESS_TOKEN + "\",\"expires_in\":3600,\"token_type\":\"Bearer\"}")));
+    }
+
+    private static void stubSend() {
+        stubFor(post(urlEqualTo(SEND_PATH)).withHeader("Authorization", equalTo("Bearer " + ACCESS_TOKEN))
+                .atPriority(5).willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"id\":\"0\",\"threadId\":\"0\",\"labelIds\":[\"SENT\"]}")));
+    }
+
+    private static List<LoggedRequest> sendRequests() {
+        return findAll(postRequestedFor(urlEqualTo(SEND_PATH)));
+    }
+
+    private static List<LoggedRequest> tokenRequests() {
+        return findAll(postRequestedFor(urlEqualTo(TOKEN_PATH)));
+    }
+
+    private static Map<String, String> form(LoggedRequest request) {
+        Map<String, String> form = new LinkedHashMap<>();
+        for (String pair : request.getBodyAsString().split("&")) {
+            int eq = pair.indexOf('=');
+            form.put(URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8),
+                    URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));
+        }
+        return form;
+    }
+
+    private static JsonNode jwtPayload(String assertion) throws IOException {
+        String payload = assertion.split("\\.")[1];
+        return MAPPER.readTree(Base64.getUrlDecoder().decode(payload));
+    }
+
+    private static void assertNoCredentials(SampleFixtures.Run run, Path journal) throws IOException {
+        for (String secret : List.of(CLIENT_SECRET, REFRESH_TOKEN, KEY_ID, PRIVATE_KEY_LINE)) {
+            assertThat(run.out()).doesNotContain(secret);
+            assertThat(run.err()).doesNotContain(secret);
+            if (Files.exists(journal)) {
+                assertThat(Files.readString(journal)).doesNotContain(secret);
+            }
+        }
+    }
+
+    private static final List<String> ACCEPTED = List.of(
+            "[1/5] anna@example.org accepted",
+            "[2/5] ben@example.org accepted",
+            "[3/5] clara@example.org accepted",
+            "[4/5] david@example.org accepted",
+            "[5/5] emma@example.org accepted",
+            "accepted 5, skipped 0, failed 0");
+
+    private static void assertFiveGmailSends() {
+        List<LoggedRequest> sends = sendRequests();
+        assertThat(sends).hasSize(5);
+        List<String> bodies = new ArrayList<>();
+        for (LoggedRequest send : sends) {
+            assertThat(send.getHeader("Content-Type")).isEqualTo("message/rfc822");
+            assertThat(send.getHeader("Authorization")).isEqualTo("Bearer " + ACCESS_TOKEN);
+            String body = send.getBodyAsString();
+            assertThat(body).contains("\r\nFrom: newsletter@example.com\r\n")
+                    .contains("filename=\"info.pdf\"")
+                    .contains("filename=\"sample.png\"")
+                    .contains("Content-ID: <logo>");
+            bodies.add(body);
+        }
+        for (String address : ADDRESSES) {
+            assertThat(bodies.stream().filter(b -> b.contains("\r\nTo: " + address + "\r\n")).count())
+                    .as(address).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void exampleCampaignIsSentThroughGmailWithARefreshTokenOnceAndARerunSendsNothing() throws IOException {
+        stubToken();
+        stubSend();
+        Path account = SampleFixtures.writeAccount(root, RT_ACCOUNT);
+        Path journal = root.resolve("journal.jsonl");
+        Path campaign = Path.of("example-campaign");
+        String[] args = {"send", "--account", account.toString(), "--campaign", campaign.toString(),
+                "--journal", journal.toString()};
+        List<Duration> waits = new ArrayList<>();
+
+        SampleFixtures.Run first = SampleFixtures.run(factory(secrets()), waits, args);
+
+        assertThat(first.err()).isEmpty();
+        assertThat(first.exit()).isZero();
+        assertThat(first.outLines()).containsExactlyElementsOf(ACCEPTED);
+        assertThat(waits).containsExactly(Duration.ofSeconds(3), Duration.ofSeconds(3),
+                Duration.ofSeconds(3), Duration.ofSeconds(3));
+        assertFiveGmailSends();
+        List<LoggedRequest> tokens = tokenRequests();
+        assertThat(tokens).hasSize(1);
+        assertThat(form(tokens.get(0))).containsEntry("grant_type", "refresh_token")
+                .containsEntry("client_id", CLIENT_ID)
+                .containsEntry("client_secret", CLIENT_SECRET)
+                .containsEntry("refresh_token", REFRESH_TOKEN);
+        assertThat(SampleFixtures.journalLines(journal)).hasSize(5)
+                .allMatch(line -> line.get("outcome").asText().equals("accepted"));
+        assertNoCredentials(first, journal);
+
+        WireMock.resetAllRequests();
+        SampleFixtures.Run second = SampleFixtures.run(factory(secrets()), new ArrayList<>(), args);
+
+        assertThat(second.exit()).isZero();
+        assertThat(second.outLines()).containsExactly(
+                "[1/5] anna@example.org skipped (journal)",
+                "[2/5] ben@example.org skipped (journal)",
+                "[3/5] clara@example.org skipped (journal)",
+                "[4/5] david@example.org skipped (journal)",
+                "[5/5] emma@example.org skipped (journal)",
+                "accepted 0, skipped 5, failed 0");
+        assertThat(WireMock.getAllServeEvents()).isEmpty();
+        assertThat(SampleFixtures.journalLines(journal)).hasSize(5);
+        assertThat(campaign.resolve("journal.jsonl")).doesNotExist();
+        assertNoCredentials(second, journal);
+    }
+
+    @Test
+    void serviceAccountKeyFileSendsTheExampleCampaignAsTheFromMailbox() throws IOException {
+        stubToken();
+        stubSend();
+        Path keyFile = writeKeyFile();
+        Path account = SampleFixtures.writeAccount(root, saAccount(keyFile));
+        Path journal = root.resolve("journal.jsonl");
+
+        SampleFixtures.Run run = SampleFixtures.run(factory(Map.of()), new ArrayList<>(),
+                "send", "--account", account.toString(), "--campaign",
+                Path.of("example-campaign").toString(), "--journal", journal.toString());
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.exit()).isZero();
+        assertThat(run.outLines()).containsExactlyElementsOf(ACCEPTED);
+        assertFiveGmailSends();
+        List<LoggedRequest> tokens = tokenRequests();
+        assertThat(tokens).hasSize(1);
+        Map<String, String> form = form(tokens.get(0));
+        assertThat(form).containsOnlyKeys("grant_type", "assertion");
+        assertThat(form.get("grant_type")).isEqualTo("urn:ietf:params:oauth:grant-type:jwt-bearer");
+        JsonNode payload = jwtPayload(form.get("assertion"));
+        assertThat(payload.get("iss").asText()).isEqualTo(SERVICE_EMAIL);
+        assertThat(payload.get("sub").asText()).isEqualTo("newsletter@example.com");
+        assertThat(payload.get("scope").asText()).isEqualTo(SCOPE);
+        assertNoCredentials(run, journal);
+    }
+}

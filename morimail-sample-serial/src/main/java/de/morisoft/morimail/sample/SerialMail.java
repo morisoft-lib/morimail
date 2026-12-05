@@ -3,6 +3,7 @@ package de.morisoft.morimail.sample;
 import de.morisoft.morimail.MailAccount;
 import de.morisoft.morimail.Mailer;
 import de.morisoft.morimail.entra.EntraClientCredentials;
+import de.morisoft.morimail.google.GoogleCredentials;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -59,10 +60,12 @@ public final class SerialMail {
      * Builds the Mailer of a real run from the account file and the process environment. Every
      * message it produces names keys only, never a value from the file or the environment. For an
      * ses account, region, key id, secret and token come from the file and the named variables, and
-     * the SES provider derives its regional endpoint.
+     * the SES provider derives its regional endpoint. A gmail account gets a service account from
+     * keyFile acting for mailbox (or from), or a refresh token from clientId and the two named
+     * variables; Gmail and Google's token endpoint are Google's own hosts.
      */
     static Mailer realMailer(AccountFile account) {
-        return mailer(account, System::getenv, AUTHORITY, GRAPH_BASE_URL, null);
+        return mailer(account, System::getenv, AUTHORITY, GRAPH_BASE_URL, null, null, null);
     }
 
     /**
@@ -70,10 +73,16 @@ public final class SerialMail {
      * secret or the certificate named by the file, read from {@code env}) and is built through the
      * registry. An ses account gets its region, key id, secret and optional session token from the
      * file and the named variables; a null {@code sesBaseUrl} lets the SES provider derive its
-     * regional endpoint. The tests pass WireMock URLs and an injected environment.
+     * regional endpoint. A gmail account gets a service account from the key file, acting for the
+     * mailbox or the from address, or a refresh token from the client ID and the two named
+     * variables; a null {@code gmailBaseUrl} and a null {@code googleTokenEndpoint} use Google's
+     * hosts. The tests pass WireMock URLs and an injected environment.
      */
     static Mailer mailer(AccountFile account, Function<String, String> env, URI authority,
-            String graphBaseUrl, String sesBaseUrl) {
+            String graphBaseUrl, String sesBaseUrl, String gmailBaseUrl, URI googleTokenEndpoint) {
+        if ("gmail".equals(account.transport())) {
+            return gmailMailer(account, env, gmailBaseUrl, googleTokenEndpoint);
+        }
         if ("ses".equals(account.transport())) {
             return sesMailer(account, env, sesBaseUrl);
         }
@@ -120,6 +129,58 @@ public final class SerialMail {
             builder.option("baseUrl", baseUrl);
         }
         return Mailer.of(builder.build());
+    }
+
+    private static Mailer gmailMailer(AccountFile account, Function<String, String> env, String baseUrl,
+            URI tokenEndpoint) {
+        GoogleCredentials credentials;
+        if (account.keyFile() != null) {
+            credentials = serviceAccountCredentials(account);
+        } else {
+            String secret = env.apply(account.clientSecretEnv());
+            if (secret == null || secret.isEmpty()) {
+                throw unsetVariable("clientSecretEnv", account.clientSecretEnv(), "client secret");
+            }
+            String token = env.apply(account.refreshTokenEnv());
+            if (token == null || token.isEmpty()) {
+                throw unsetVariable("refreshTokenEnv", account.refreshTokenEnv(), "refresh token");
+            }
+            credentials = GoogleCredentials.withRefreshToken(account.clientId(), secret, token);
+        }
+        if (tokenEndpoint != null) {
+            credentials = credentials.tokenEndpoint(tokenEndpoint);
+        }
+        MailAccount.Builder builder = MailAccount.builder(account.id())
+                .transport("gmail")
+                .auth(credentials);
+        if (baseUrl != null) {
+            builder.option("baseUrl", baseUrl);
+        }
+        return Mailer.of(builder.build());
+    }
+
+    /**
+     * The library's key-file message names the file, which is a value from account.properties, so
+     * every problem here is a fixed text without a cause. The service account acts for the mailbox,
+     * or for the from address when there is no mailbox key.
+     */
+    private static GoogleCredentials serviceAccountCredentials(AccountFile account) {
+        Path path;
+        try {
+            path = Path.of(account.keyFile());
+        } catch (InvalidPathException e) {
+            throw new IllegalStateException("keyFile: not a valid path");
+        }
+        if (!Files.isRegularFile(path)) {
+            throw new IllegalStateException("keyFile: the file does not exist or is not a regular file");
+        }
+        String subject = account.mailbox() != null ? account.mailbox() : account.from();
+        try {
+            return GoogleCredentials.withServiceAccountKeyFile(path, subject);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("keyFile: the file is not a usable service-account key "
+                    + "(JSON of type service_account with client_email and an RSA private_key)");
+        }
     }
 
     /**

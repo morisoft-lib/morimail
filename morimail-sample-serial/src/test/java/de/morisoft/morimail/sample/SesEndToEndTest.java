@@ -68,7 +68,7 @@ class SesEndToEndTest {
     }
 
     private Function<AccountFile, Mailer> factory(Map<String, String> env) {
-        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", baseUrl);
+        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", baseUrl, null, null);
     }
 
     private static Map<String, String> credentials() {

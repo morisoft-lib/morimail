@@ -15,16 +15,16 @@ import java.util.regex.Pattern;
  * The values of an {@code account.properties} file. A blank value counts as absent (null). A value
  * may hold {@code ${NAME}} references, each replaced by the environment variable NAME.
  *
- * <p>The key {@code transport} picks the transport. Keys of the other transport are not used, but
+ * <p>The key {@code transport} picks the transport. Keys of the other transports are not used, but
  * their {@code ${NAME}} references are still expanded, so an unset variable there is still a problem.
  *
  * <p>Immutable and safe to share between threads.
  *
  * @param id the account id, key {@code account.id}
- * @param transport key {@code transport}: {@code graph} (also when the key is absent or blank) or
- *     {@code ses}
+ * @param transport key {@code transport}: {@code graph} (also when the key is absent or blank),
+ *     {@code ses} or {@code gmail}
  * @param tenantId key {@code tenantId}
- * @param clientId key {@code clientId}
+ * @param clientId key {@code clientId}, used by graph and by gmail with a refresh token
  * @param from the sender address, key {@code from}
  * @param certificatePath key {@code certificate.path}, or null
  * @param certificatePasswordEnv key {@code certificate.passwordEnv}, the name of an environment
@@ -35,10 +35,16 @@ import java.util.regex.Pattern;
  * @param secretAccessKeyEnv key {@code secretAccessKeyEnv}, the name of an environment variable,
  *     or null
  * @param sessionTokenEnv key {@code sessionTokenEnv}, the name of an environment variable, or null
+ * @param keyFile key {@code keyFile}, the path of a service-account JSON key file, or null
+ * @param mailbox key {@code mailbox}, the mailbox a service account acts for, or null when it is
+ *     the from address
+ * @param clientSecretEnv key {@code clientSecretEnv}, the name of an environment variable, or null
+ * @param refreshTokenEnv key {@code refreshTokenEnv}, the name of an environment variable, or null
  */
 record AccountFile(String id, String transport, String tenantId, String clientId, String from,
         String certificatePath, String certificatePasswordEnv, String secretEnv, String region,
-        String accessKeyId, String secretAccessKeyEnv, String sessionTokenEnv) {
+        String accessKeyId, String secretAccessKeyEnv, String sessionTokenEnv, String keyFile,
+        String mailbox, String clientSecretEnv, String refreshTokenEnv) {
 
     /** The NAME rule of spec section 8.1: a letter or underscore, then letters, digits and underscores. */
     static final String VARIABLE_NAME = "[A-Za-z_][A-Za-z0-9_]*";
@@ -89,7 +95,11 @@ record AccountFile(String id, String transport, String tenantId, String clientId
                 value(properties, "region", env, name, problems),
                 value(properties, "accessKeyId", env, name, problems),
                 value(properties, "secretAccessKeyEnv", env, name, problems),
-                value(properties, "sessionTokenEnv", env, name, problems));
+                value(properties, "sessionTokenEnv", env, name, problems),
+                value(properties, "keyFile", env, name, problems),
+                value(properties, "mailbox", env, name, problems),
+                value(properties, "clientSecretEnv", env, name, problems),
+                value(properties, "refreshTokenEnv", env, name, problems));
         boolean unresolved = problems.size() > before;
         require(name, "account.id", account.id, problems);
         if (account.transport.equals("ses")) {
@@ -97,6 +107,8 @@ record AccountFile(String id, String transport, String tenantId, String clientId
             require(name, "region", account.region, problems);
             require(name, "accessKeyId", account.accessKeyId, problems);
             require(name, "secretAccessKeyEnv", account.secretAccessKeyEnv, problems);
+        } else if (account.transport.equals("gmail")) {
+            requireGmail(name, account, problems);
         } else if (account.transport.equals("graph")) {
             requireGraph(name, account, problems);
         } else {
@@ -104,6 +116,15 @@ record AccountFile(String id, String transport, String tenantId, String clientId
             problems.add(name + ": key 'transport' must be graph or ses");
         }
         return unresolved ? null : account;
+    }
+
+    private static void requireGmail(String name, AccountFile account, List<String> problems) {
+        require(name, "from", account.from, problems);
+        if (account.keyFile == null) {
+            require(name, "clientId", account.clientId, problems);
+            require(name, "clientSecretEnv", account.clientSecretEnv, problems);
+            require(name, "refreshTokenEnv", account.refreshTokenEnv, problems);
+        }
     }
 
     private static void requireGraph(String name, AccountFile account, List<String> problems) {

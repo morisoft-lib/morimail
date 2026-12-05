@@ -73,7 +73,7 @@ class GraphEndToEndTest {
     }
 
     private Function<AccountFile, Mailer> factory(Map<String, String> env) {
-        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", null);
+        return a -> SerialMail.mailer(a, env::get, URI.create(baseUrl), baseUrl + "/v1.0", null, null, null);
     }
 
     private Path certificateAccount() throws IOException {
