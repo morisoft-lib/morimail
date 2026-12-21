@@ -150,7 +150,7 @@ A campaign works without this step.
 
 The daily quota counts recipients, in a rolling 24-hour window, per Region. The Account dashboard shows "Sending Limits" and "Daily email usage".
 
-An exhausted daily quota or sending rate comes back as `ThrottlingException`, with the text "Daily message quota exceeded" or "Maximum sending rate exceeded". morimail reports it as transient. SES does not send that mail and does not try it again on its own: the AWS page on sending-quota errors says SES "drops the message and doesn't attempt to redeliver it" (https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html, read 2026-12-02). The sample waits 30 seconds and tries again, three times, then records the row as failed and goes on with the next row. With the quota exhausted, every remaining row ends failed after about 90 seconds each, and the run ends with exit 1. Run the same command again once the quota has room: the journal skips accepted rows and sends the failed ones.
+An exhausted daily quota or sending rate comes back as `ThrottlingException`, with the text "Daily message quota exceeded" or "Maximum sending rate exceeded". morimail reports it as transient. SES does not send that mail and does not try it again on its own: the AWS page on sending-quota errors says SES "drops the message and doesn't attempt to redeliver it" (https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html, read 2026-12-02). The sample waits 30 seconds and tries again, three times, then records the row as failed and goes on with the next row. After three rows in a row that failed this way, the run stops with exit 3. With the quota exhausted, that takes about 90 seconds per row, and the rows after them are not tried. If fewer than three rows in a row fail, the run goes on to the end and ends with exit 1. Run the same command again once the quota has room: the journal skips accepted rows, and the run sends the failed and the untried ones.
 
 The same page advises waiting up to 10 minutes before a retry. That is longer than the sample's 30 seconds, so for a campaign near the quota, split the recipient list or wait for the next window.
 
@@ -231,7 +231,7 @@ java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --acco
 | 0 | Nothing failed. |
 | 1 | At least one mail failed, or the journal could not be written. |
 | 2 | A pre-flight or argument problem. Nothing was sent. |
-| 3 | The run was stopped by a rejected sender or required authentication. |
+| 3 | The run was stopped by a rejected sender, by required authentication, or after three rows in a row that failed transiently after all retries. |
 
 What to do for exit 3:
 
@@ -240,11 +240,12 @@ What to do for exit 3:
 - `ExpiredTokenException`: the temporary credentials have expired. Export fresh ones (step 5).
 - `SendingPausedException` or `AccountSuspendedException`: check the Account dashboard.
 - `AccessDeniedException`: check the resource ARN of the policy, its Region and its account ID (step 4).
+- `Stopped: 3 rows in a row failed transiently after all retries`: with `ThrottlingException`, the quota or the sending rate is used up, see step 7. With `no response`, check the network. Then run the same command again.
 
 What to do for exit 1:
 
 - `MessageRejected` for every row: the From address is not on a verified identity in this Region. This was seen live for an unverified sender. In the sandbox, also check that each recipient is verified.
-- `ThrottlingException` rows: see step 7.
+- Single `ThrottlingException` rows, fewer than three in a row: see step 7.
 
 A stopped or interrupted run is resumed by running the same command again. Rows already accepted are skipped. A row whose send was interrupted can arrive twice (step 7).
 

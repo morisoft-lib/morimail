@@ -167,4 +167,11 @@ git push origin "v${VERSION}"
 
 2. `git diff` must show exactly four changed lines.
 3. In `README.md`, rewrite the text under Coordinates that names the current release on Maven Central. Name `${VERSION}` and say what that release adds; the old text describes the previous release. Check that both dependency blocks show `${VERSION}`, and change them if they do not.
-4. Run `./mvnw -B -ntp verify`, commit, and push.
+4. Only for 0.4.0, the first release with the `gmail` transport: `README.md` and `docs/admin-setup.md` still say that it is not released. This command lists the lines:
+
+   ```
+   grep -nE "not released yet|comes with 0\.4\.0|not on Maven Central yet" README.md docs/admin-setup.md
+   ```
+
+   Rewrite them until it prints nothing. In the README table, the Since column then shows `0.4.0`. The same files say that Gmail has not been verified live: change that only as far as a live test has confirmed it. Then delete this item.
+5. Run `./mvnw -B -ntp verify`, commit, and push.
