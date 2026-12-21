@@ -6,10 +6,10 @@ current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
 stopped_at: "14-04 Task 1 checkpoint: waiting for the owner's live Gmail report (13-UAT.md test 2); 14-05 and 14-06 wait on 14-04"
-last_updated: "2026-12-05T11:07:57.509Z"
+last_updated: "2026-12-21T08:41:41.753Z"
 last_activity: 2026-12-05
 last_activity_desc: Plans 14-01..14-03 done, CI green on 0df6247; paused at the 14-04 live-report checkpoint
-state_head: 333a1a840b4bb08cb817cd112ce7c56298329e78
+state_head: 6ae9a4ab9db286de62c0434311b642248560d10f
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
 Plan: 4 of 6
 Status: Paused at checkpoint (14-04 Task 1, owner live Gmail report)
-Last activity: 2026-12-05 — 14-01..14-03 complete, CI run 47518224859 green on Temurin 17; waiting for the owner's live Gmail report
+Last activity: 2026-12-21 - Completed quick task 261221-bn6: Admin setup manual for the Google and Microsoft portals; README table of transports and auth methods
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -165,6 +165,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261204-h99 | Fix the two deferred review items: restore SignatureDoesNotMatch in SES AUTH_TYPES; reword WireMock POM comment | 2026-12-04 | cd0d02b | [261204-h99-fix-the-two-deferred-review-items-restor](./quick/261204-h99-fix-the-two-deferred-review-items-restor/) |
+| 261221-bn6 | Admin setup manual for the Google and Microsoft portals; README table of transports and auth methods | 2026-12-21 | 6ae9a4a | [261221-bn6-admin-setup-manual-for-google-and-micros](./quick/261221-bn6-admin-setup-manual-for-google-and-micros/) |
 
 ### Roadmap Evolution
 
