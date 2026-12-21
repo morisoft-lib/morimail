@@ -1,6 +1,6 @@
-# Admin setup: Google and Microsoft 365 for morimail
+# Admin setup: Google, Microsoft 365 and Amazon SES for morimail
 
-This manual is for administrators. It shows, click by click, how to set up Google Workspace, a Google account or Microsoft 365 so that morimail can send mail. You need no Java.
+This manual is for administrators. It shows, click by click, how to set up Google Workspace, a Google account, Microsoft 365 or Amazon SES so that morimail can send mail. You need no Java.
 
 morimail sends mail as an app, not as a person who signs in. It proves who it is with a key, a certificate or a token that you create here, and it can do only what you allow. Each section says what a grant allows before the steps start.
 
@@ -12,7 +12,7 @@ Status of the paths:
 
 - Microsoft 365 works with the `graph` transport, with a certificate or a client secret, since release 0.1.0. The steps for all mailboxes were verified live on 2026-11-22. The steps for chosen mailboxes were not.
 - The two Google paths use the `gmail` transport. It is not released yet and comes with 0.4.0. It has not been verified live, and neither has this manual.
-- Amazon SES has its own guide: [ses-setup.md](ses-setup.md).
+- Amazon SES works with the `ses` transport since release 0.3.0. Its section follows [ses-setup.md](ses-setup.md), whose console path was run live from an empty AWS account on 2026-12-04. Temporary credentials and an account with production access were not part of that run.
 
 ## Which path do you need?
 
@@ -21,7 +21,7 @@ Status of the paths:
 | A Google Workspace domain, unattended, from any mailbox of the domain | [Google Workspace: service account](#google-workspace-service-account) | A Google Cloud account that may create a project, a service account and a key, and a super administrator of the Workspace domain |
 | One Google account, also a personal one, or one Workspace mailbox | [Google account: refresh token](#google-account-refresh-token) | The owner of the mailbox. For a Workspace mailbox in a restricted domain, also a super administrator |
 | Microsoft 365 | [Microsoft 365](#microsoft-365) | An application developer, and a Privileged Role Administrator for the consent. For chosen mailboxes only, also an Exchange administrator |
-| Amazon SES | [ses-setup.md](ses-setup.md) | An AWS sign-in that may administer IAM and Amazon SES |
+| Amazon SES | [Amazon SES](#amazon-ses) | An AWS sign-in that may administer IAM and Amazon SES, and access to the DNS of the domain |
 
 ## How the values reach morimail
 
@@ -564,7 +564,7 @@ morimail prints the code only, not the text of the AWS answer.
 
 ## First test
 
-The operator does this part. It follows [step 8](entra-setup.md#8-fill-in-accountproperties) and [step 9](entra-setup.md#9-verify-with-the-sample) of entra-setup.md. For Google, use `account-gmail.properties` of the example campaign in place of `account.properties` in every command, and read the comments in that file. The file holds a refresh token setup. The comments say what to change for a service account.
+The operator does this part. It follows [step 8](entra-setup.md#8-fill-in-accountproperties) and [step 9](entra-setup.md#9-verify-with-the-sample) of entra-setup.md. For Google, use `account-gmail.properties` of the example campaign in place of `account.properties` in every command, and read the comments in that file. The file holds a refresh token setup. The comments say what to change for a service account. For Amazon SES, follow steps [5](ses-setup.md#5-credentials-for-the-sample), [8](ses-setup.md#8-fill-in-account-sesproperties) and [9](ses-setup.md#9-verify-with-the-sample) of ses-setup.md instead of those two steps.
 
 Set the two Google secrets the same way as the certificate password, so that the shell reads them without echoing them:
 
@@ -586,7 +586,11 @@ Send one mail first, with `--limit 1`, to your own address. Run the whole campai
 - Google, R3: Personal mode together with the Playground. Each part is documented, the combination was not tried.
 - Microsoft 365: the steps for chosen mailboxes were not verified live. [entra-setup.md](entra-setup.md#not-yet-verified-live) lists what no live run has confirmed.
 - Microsoft 365: the roles come from Microsoft's pages. Whether a role below the one named also works was not tried.
-- This manual was written from the official pages. A person has not walked through the portals with it yet.
+- Amazon SES: the live run of 2026-12-04 followed [ses-setup.md](ses-setup.md), not the wording of this manual. [ses-setup.md](ses-setup.md#not-yet-verified-live) lists what no live run has confirmed.
+- Amazon SES, A2: the 72 hours for the DNS records. They come from a reading of 2026-12-02. The AWS pages read on 2026-12-21 name no time.
+- Amazon SES, A4, A5 and A6: the labels in A4 and A5 and the steps to withdraw a key in A6 come from AWS pages only. In A4, this holds for the way to the account ID. In A5, AWS names **Attach policies directly** on its page for existing users. For a new user, its page describes only the way through a group.
+- Amazon SES, "What this grants": the condition key `ses:FromAddress`, which limits a policy to one sender address. Nobody tried it with morimail.
+- This manual was written from the official pages and, for Amazon SES, from [ses-setup.md](ses-setup.md). A person has not walked through the portals with it yet.
 
 ## Sources
 
@@ -622,3 +626,15 @@ Read on 2026-12-21.
 - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes
 - Microsoft: https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac
 - Microsoft: https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/regions.html
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/troubleshoot-verification.html
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html
+- AWS: https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html
+- AWS: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonsimpleemailservicev2.html (the ARN of an identity)
+- AWS: https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-identifiers.html
+- AWS: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_create-console.html
+- AWS: https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-workloads.html (create a user)
+- AWS: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_change-permissions.html
+- AWS: https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html

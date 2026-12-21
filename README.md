@@ -2,7 +2,7 @@
 
 morimail is a small Java 17 library that sends templated mail through pluggable transports, one mail at a time. It has three built-in transports: Microsoft Graph, authenticated as an Entra app with a certificate or a client secret; Amazon SES, authenticated with an AWS access key; and the Gmail API, authenticated with a Google service account or a refresh token. The Gmail transport is on `main` and comes with 0.4.0. The repository also holds a command-line sample, `serial-mail`. It sends one template to a CSV of recipients and keeps a journal, so a rerun skips every mail already accepted. The only runtime dependency of the library is Jackson.
 
-**[docs/admin-setup.md](docs/admin-setup.md)** is the step-by-step manual for administrators of Google and Microsoft 365. [docs/entra-setup.md](docs/entra-setup.md) adds the certificate commands, the Exchange scoping and the first campaign for Graph, and [docs/ses-setup.md](docs/ses-setup.md) covers Amazon SES. The contracts and the deviations from the Microsoft and AWS documentation are in [docs/architecture.md](docs/architecture.md).
+**[docs/admin-setup.md](docs/admin-setup.md)** is the step-by-step manual for administrators of Google, Microsoft 365 and Amazon SES. [docs/entra-setup.md](docs/entra-setup.md) adds the certificate commands, the Exchange scoping and the first campaign for Graph, and [docs/ses-setup.md](docs/ses-setup.md) adds the quotas, temporary credentials, the optional configuration set and the first campaign for Amazon SES. The contracts and the deviations from the Microsoft and AWS documentation are in [docs/architecture.md](docs/architecture.md).
 
 ## Transports and auth methods
 
@@ -85,7 +85,7 @@ public class QuickStart {
 
 ## Amazon SES
 
-The `ses` transport sends each mail as one Amazon SES v2 `SendEmail` call, signed with an AWS access key (AWS Signature Version 4 on the JDK, no AWS SDK). It takes no `TokenProvider`: the region and the credentials are account options. Set up the AWS side with [docs/ses-setup.md](docs/ses-setup.md).
+The `ses` transport sends each mail as one Amazon SES v2 `SendEmail` call, signed with an AWS access key (AWS Signature Version 4 on the JDK, no AWS SDK). It takes no `TokenProvider`: the region and the credentials are account options. Set up the AWS side with the [admin manual](docs/admin-setup.md#amazon-ses). [docs/ses-setup.md](docs/ses-setup.md) goes on to the first campaign.
 
 ```java
 import de.morisoft.morimail.*;
@@ -260,7 +260,7 @@ java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --acco
 java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --account morimail-sample-serial/example-campaign/account-gmail.properties --campaign morimail-sample-serial/example-campaign --dry-run --out out
 ```
 
-This writes the rendered mails to `out/` and needs no secrets. For a real send, follow [docs/entra-setup.md](docs/entra-setup.md) for Graph or [docs/ses-setup.md](docs/ses-setup.md) for Amazon SES. An account file with `transport=ses` sends through SES, one with `transport=gmail` sends through the Gmail API, and one without a `transport` key sends through Graph. [docs/admin-setup.md](docs/admin-setup.md) is the setup guide for Google. On Graph the sample sends no `saveToSentItems`, so Graph's default applies and every campaign mail also lands in the sender's Sent Items.
+This writes the rendered mails to `out/` and needs no secrets. For a real send, follow [docs/entra-setup.md](docs/entra-setup.md) for Graph or [docs/ses-setup.md](docs/ses-setup.md) for Amazon SES. An account file with `transport=ses` sends through SES, one with `transport=gmail` sends through the Gmail API, and one without a `transport` key sends through Graph. [docs/admin-setup.md](docs/admin-setup.md) has the portal steps for Google, Microsoft 365 and Amazon SES. On Graph the sample sends no `saveToSentItems`, so Graph's default applies and every campaign mail also lands in the sender's Sent Items.
 
 The development account file `morimail-sample-serial/dev-account-ses.properties` reads the `MORIMAIL_DEV_SES_*` variables (see Development setup), and its dry run stops with exit code 2 while they are unset.
 
