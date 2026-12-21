@@ -409,6 +409,159 @@ Use a certificate or a client secret, not both. The key `certificate.path` takes
 | `Graph sendMail failed`, `ErrorAccessDenied` | The permission is missing, is younger than 2 hours, or the mailbox is out of scope. Check M3, wait, run again. |
 | `Graph sendMail failed`, `ErrorInvalidUser` | The mailbox does not exist or has no Exchange licence. Check M4. |
 
+## Amazon SES
+
+Use this path when morimail sends through Amazon SES. You verify a domain, then create a policy, a user and an access key. You need:
+
+- An AWS sign-in that may administer IAM and Amazon SES. Do not use the root user for the access key.
+- Access to the DNS of the domain, for A2.
+
+> **What this grants.** The access key can send as any address of the domain, in one Region. A verified domain covers its subdomains too. The policy allows sending only. It cannot read mail, and it allows nothing else in the AWS account. Whoever has the key ID and the secret has this power. AWS has a condition key, `ses:FromAddress`, that limits a policy to one sender address. It is described in [the AWS page on access control](https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html#iam-and-ses-examples-from-address). Nobody tried it with morimail.
+
+### A1. Choose the Region
+
+1. Open https://console.aws.amazon.com/ses/ and sign in.
+2. In the Region selector of the console, choose a Region that offers Amazon SES.
+3. Note the code of the Region, for example `eu-central-1`. morimail needs the code, not the name of the place.
+
+Stay in this Region for every Amazon SES step. The domain, the DNS records, the sandbox and the quotas are separate in each Region. The domain, the policy in A4 and the key `region` must name the same Region.
+
+### A2. Verify the domain
+
+1. Go to **Configuration** > **Identities**. Some pages call it **Verified identities**.
+2. Select **Create identity**.
+3. Under **Identity details**, select **Domain**.
+4. In **Domain**, enter the domain without `www.`, for example `example.com`.
+5. Leave **Assign a default configuration set** empty. Keep the other defaults. They give Easy DKIM with a 2048-bit key.
+6. Select **Create identity**.
+7. On the page of the identity, open the **Authentication** tab.
+8. Expand **Publish DNS records**. It shows three CNAME records.
+9. Create all three records at your DNS provider.
+10. Later, check that **Identity status** reads **Verified** and that **DKIM configuration** reads **Successful**.
+
+Allow up to 72 hours. Keep the underscore in the record names. Some DNS providers add the domain to the name on their own. If yours does, leave the domain out of the name. If the DNS zone is in Route 53 in the same AWS account, Amazon SES can publish the records itself.
+
+For a first try with one address instead of a domain, see [step 2 of ses-setup.md](ses-setup.md#2-verify-the-sending-identity).
+
+### A3. Request production access
+
+A new account is in the sandbox, in each Region. In the sandbox, it sends only to verified addresses and domains, at most 200 messages in 24 hours and 1 message per second. For a first test you can stay there. Then verify each test recipient as in the link at the end of A2.
+
+Do A2 first. AWS says a verified domain speeds up the approval.
+
+1. Go to **Account dashboard**.
+2. In the box "Your Amazon SES account is in the sandbox", choose **View Get set up page**.
+3. Choose **Request production access**.
+4. Choose **Marketing** or **Transactional**, whichever fits most of your mail.
+5. In **Website URL**, enter the address of your website.
+6. Under **Additional contacts**, enter up to four addresses.
+7. Choose the **Preferred contact language**.
+8. Tick the box under **Acknowledgement**. You confirm that you mail only people who asked for it and that you have a process for bounces and complaints.
+9. Select **Submit request**.
+
+AWS gives a first answer within 96 hours. After the approval, any recipient works. The sender must still be on a verified domain. The **Account dashboard** shows the quota. For the quota, see [step 7 of ses-setup.md](ses-setup.md#7-daily-quota-and-at-least-once-delivery). For bounces and complaints, see the optional configuration set in [step 6 of ses-setup.md](ses-setup.md#6-optional-a-default-configuration-set).
+
+### A4. Create the policy
+
+First find the account ID:
+
+1. At the upper right, choose your account name.
+2. Choose **Security credentials**.
+3. Under **Account details**, copy the number next to **AWS account ID**. It has 12 digits. If the menu has no such entry, it shows the number next to **Account**.
+
+Then create the policy:
+
+1. Open https://console.aws.amazon.com/iam/
+2. Go to **Policies**.
+3. Select **Create policy**.
+4. In **Policy editor**, choose **JSON**.
+5. Replace the text in the editor with the policy below.
+6. Replace `eu-central-1`, `123456789012` and `example.com` with your Region, your account ID and your domain.
+7. Select **Next**.
+8. In **Policy Name**, enter `morimail-ses-send`.
+9. Select **Create policy**.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": "arn:aws:ses:eu-central-1:123456789012:identity/example.com"
+    }
+  ]
+}
+```
+
+Never put a `*` into **Resource**. The key could then send from every identity of the account.
+
+### A5. Create the user
+
+1. Go to **Users**.
+2. Select **Create user**.
+3. In **User name**, enter `morimail-ses`.
+4. Give the user no console access. morimail needs none.
+5. Select **Next**.
+6. Choose **Attach policies directly**.
+7. Tick `morimail-ses-send` and nothing else.
+8. Select **Next**.
+9. Select **Create user**.
+
+### A6. Create the access key
+
+1. Go to **Users** > `morimail-ses`.
+2. Open the **Security credentials** tab.
+3. Under **Access keys**, select **Create access key**.
+4. Choose **Other**.
+5. Select **Next**.
+6. Enter a description tag, if you want one. It is optional.
+7. Select **Create access key**.
+8. Copy the access key ID.
+9. Choose **Show** and copy the secret access key. Or choose **Download .csv file**, which holds both.
+
+AWS shows the secret only this once. If you lose it, make a new key. A user can have two keys. Hand the secret over through a password manager. Never make an access key for the root user.
+
+AWS recommends temporary credentials over long-term keys. morimail takes temporary credentials with a session token. It reads no AWS profile and no role. See [step 5 of ses-setup.md](ses-setup.md#5-credentials-for-the-sample).
+
+To withdraw the access:
+
+1. Go to **Users** > `morimail-ses`.
+2. Open the **Security credentials** tab.
+3. At the key, choose **Actions** > **Deactivate**.
+4. Confirm with **Deactivate**.
+
+AWS refuses calls with an inactive key. To remove the key for good, choose **Actions** > **Delete**, enter the key ID, and choose **Delete**. A deleted key cannot be restored.
+
+### A7. Hand over
+
+| Value | Where the portal shows it | Key in the account file | Secret | Environment variable |
+|-------|---------------------------|-------------------------|--------|----------------------|
+| Code of the Region from A1 | The Region selector of the console | `region` | No | none |
+| Access key ID | A6. Later **Users** > `morimail-ses` > **Security credentials** | `accessKeyId` | No | none |
+| Secret access key | A6, shown once | `secretAccessKeyEnv` | Yes | `MAIL_SES_SECRET_ACCESS_KEY` holds the secret |
+| Sender address on the domain from A2, for example `newsletter@example.com` | Not in the console | `from` | No | none |
+| Fixed text `ses` | Not in the console | `transport` | No | none |
+| Session token, only with temporary credentials | Where you made them | `sessionTokenEnv` | Yes | `MAIL_SES_SESSION_TOKEN` holds the token |
+
+With the key from A6, the operator leaves `sessionTokenEnv` out. A key whose variable is empty stops the run before the first mail. The policy, the account ID and the user name go into no key.
+
+### A8. When something fails
+
+| morimail prints | What to fix |
+|-----------------|-------------|
+| `SES SendEmail failed`, `UnrecognizedClientException` | AWS does not know the key ID. Compare `accessKeyId` with A6 and check that the key is active. |
+| `SES SendEmail failed`, `InvalidSignatureException` | The secret is wrong. The operator sets the variable again. |
+| `SES SendEmail failed`, `AccessDeniedException` | The policy does not fit. Check Region, account ID and domain in A4, and that the user has the policy (A5). |
+| `SES SendEmail failed`, `MessageRejected` | The sender is not on a verified domain in this Region. Check A2 and `region`. In the sandbox, check also that each recipient is verified. |
+| `SES SendEmail failed`, `ThrottlingException` | The daily quota or the sending rate is used up. Look at the **Account dashboard**. In the sandbox, see A3. The operator runs the same command again later. |
+| `SES SendEmail failed`, `SendingPausedException` | AWS stopped sending for the account. Look at the **Account dashboard**. |
+| `SES SendEmail failed`, `AccountSuspendedException` | AWS stopped sending for the account. Look at the **Account dashboard**. |
+| `SES SendEmail failed`, `ExpiredTokenException` | The temporary credentials have expired. Hand over new ones. |
+| `option region must be a region name such as eu-central-1` | The account file holds something else than the code from A1. |
+
+morimail prints the code only, not the text of the AWS answer.
+
 ## First test
 
 The operator does this part. It follows [step 8](entra-setup.md#8-fill-in-accountproperties) and [step 9](entra-setup.md#9-verify-with-the-sample) of entra-setup.md. For Google, use `account-gmail.properties` of the example campaign in place of `account.properties` in every command, and read the comments in that file. The file holds a refresh token setup. The comments say what to change for a service account.

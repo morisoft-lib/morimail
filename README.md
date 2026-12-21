@@ -10,7 +10,7 @@ morimail is a small Java 17 library that sends templated mail through pluggable 
 |-----------|---------------|-------------|---------|----------|-------|-------|
 | `graph` | Microsoft 365 through Microsoft Graph | Entra app with a certificate | `EntraClientCredentials.withCertificate` | Microsoft 365 organizations in production | 0.1.0 | [Microsoft 365](docs/admin-setup.md#microsoft-365) |
 | `graph` | Microsoft 365 through Microsoft Graph | Entra app with a client secret | `EntraClientCredentials.withSecret` | A first test | 0.1.0 | [Microsoft 365](docs/admin-setup.md#microsoft-365) |
-| `ses` | Amazon SES | AWS access key, and for temporary credentials a session token | The account options `region`, `accessKeyId`, `secretAccessKey` and `sessionToken` | AWS accounts | 0.3.0 | [docs/ses-setup.md](docs/ses-setup.md) |
+| `ses` | Amazon SES | AWS access key, and for temporary credentials a session token | The account options `region`, `accessKeyId`, `secretAccessKey` and `sessionToken` | AWS accounts | 0.3.0 | [Amazon SES](docs/admin-setup.md#amazon-ses) |
 | `gmail` | Gmail API | Google service account with domain-wide delegation | `GoogleCredentials.withServiceAccountKeyFile` | Google Workspace domains | 0.4.0 (not released yet) | [Google Workspace: service account](docs/admin-setup.md#google-workspace-service-account) |
 | `gmail` | Gmail API | OAuth client with a refresh token | `GoogleCredentials.withRefreshToken` | One Google account, also a personal one | 0.4.0 (not released yet) | [Google account: refresh token](docs/admin-setup.md#google-account-refresh-token) |
 

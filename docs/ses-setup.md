@@ -2,6 +2,8 @@
 
 This guide takes you from an empty AWS account to a serial mail sent through Amazon SES whose second run sends nothing. It follows [spec section 10.5](spec.md), where the error table and the limits are. Follow the steps in order.
 
+If you do only the console part, [admin-setup.md](admin-setup.md#amazon-ses) has the click-by-click steps and the list of values to hand over.
+
 ## Before you start
 
 You need:
