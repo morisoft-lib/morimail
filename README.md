@@ -307,7 +307,7 @@ The dry run stops with exit code 2 and names every key whose variable is unset. 
 - On Graph, one body per mail. When both HTML and text are given, only the HTML is sent.
 - On SES, a mail may be at most 40 MB after base64 encoding (morimail estimates 40,000,000 bytes before the call) and have at most 50 recipients across To, Cc and Bcc (AWS SES quotas page, read 2026-12-02).
 - On SES, a new account starts in the sandbox in each Region: it sends only to verified addresses and domains, at most 200 messages per 24-hour period and 1 message per second (AWS, read 2026-12-02), until AWS grants production access.
-- On SES, an exhausted daily quota or sending rate comes back as `ThrottlingException`, which morimail reports as transient. The serial-mail sample retries such a mail three times and then records it as failed; a rerun after the quota has room sends the failed mails ([docs/ses-setup.md](docs/ses-setup.md), step 7).
+- On SES, an exhausted daily quota or sending rate comes back as `ThrottlingException`, which morimail reports as transient. The serial-mail sample retries such a mail three times and then records it as failed. After three such mails in a row it stops with exit code 3, on every transport. A rerun after the quota has room sends the failed and the untried mails ([docs/ses-setup.md](docs/ses-setup.md), step 7).
 - On Gmail, a mail may have at most 500 recipients and at most 36,700,160 bytes after MIME encoding. Google allows a Workspace user 2,000 messages a day, and 500 in a trial, and a personal account 500 (Google's limit pages, read 2026-12-21). Google says a 200 answer does not prove that the mail was sent.
 
 ## Delivery semantics

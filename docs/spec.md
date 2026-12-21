@@ -333,7 +333,7 @@ serial-mail send
 4. Journal key: `campaignId + ":" + lowercase(email)`. Skip rows the journal records as accepted.
 5. After each attempt, append one JSON line to the journal: key, email, timestamp, outcome, error class and message if any. Flush after every line.
 6. Rate limit: fixed spacing between sends derived from `--rate`.
-7. `TransientMailException`: wait `retryAfter` or 30 seconds, retry up to 3 times, then record the failure and continue.
+7. `TransientMailException`: wait `retryAfter` or 30 seconds, retry up to 3 times, then record the failure and continue. After 3 rows in a row that failed this way, stop the run with exit code 3. An accepted or permanently failed row starts the count again; a row the journal skips does not change it. This holds for every transport.
 8. Other `PermanentMailException` for a recipient: record and continue.
 9. `SenderRejectedException` or `AuthRequiredException`: stop the run at once. Exit code 3.
 10. At the end, print counts: accepted, skipped, failed. Exit code 0 only if nothing failed.

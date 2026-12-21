@@ -216,13 +216,14 @@ java -jar morimail-sample-serial/target/morimail-sample-serial-*.jar send --acco
 | 0 | Nothing failed. |
 | 1 | At least one mail failed, or the journal could not be written. |
 | 2 | A pre-flight or argument problem. Nothing was sent. |
-| 3 | The run was stopped by a rejected sender or required authentication. |
+| 3 | The run was stopped by a rejected sender, by required authentication, or after three rows in a row that failed transiently after all retries. |
 
 What to do for exit 3:
 
 - A 403 `ErrorAccessDenied` right after setup: wait for the delay in step 5, then run the same command again. If it stays, check the scope with `Test-ServicePrincipalAuthorization`.
 - A 404 `ErrorInvalidUser`: the sender has no Exchange mailbox (step 7).
 - Authentication required: check `tenantId`, `clientId`, the certificate or the secret, and the consent in step 3.
+- `Stopped: 3 rows in a row failed transiently after all retries`: Graph or the token endpoint was busy or could not be reached. Check the network, wait, then run the same command again.
 
 A stopped or interrupted run is resumed by running the same command again. Rows already accepted are skipped. A row whose send was interrupted can be sent twice, because morimail delivers at-least-once.
 
