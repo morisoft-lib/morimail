@@ -18,8 +18,8 @@ Status of the paths:
 
 | You send from | Follow | You need these rights |
 |---------------|--------|-----------------------|
-| A Google Workspace domain, unattended, from any mailbox of the domain | Google Workspace: service account (below, part W) | A Google Cloud account that may create a project, a service account and a key, and a super administrator of the Workspace domain |
-| One Google account, also a personal one, or one Workspace mailbox | Google account: refresh token (below, part R) | The owner of the mailbox. For a Workspace mailbox in a restricted domain, also a super administrator |
+| A Google Workspace domain, unattended, from any mailbox of the domain | [Google Workspace: service account](#google-workspace-service-account) | A Google Cloud account that may create a project, a service account and a key, and a super administrator of the Workspace domain |
+| One Google account, also a personal one, or one Workspace mailbox | [Google account: refresh token](#google-account-refresh-token) | The owner of the mailbox. For a Workspace mailbox in a restricted domain, also a super administrator |
 | Microsoft 365 | [Microsoft 365](#microsoft-365) | An application developer, and a Privileged Role Administrator for the consent. For chosen mailboxes only, also an Exchange administrator |
 | Amazon SES | [ses-setup.md](ses-setup.md) | An AWS sign-in that may administer IAM and Amazon SES |
 
@@ -32,6 +32,275 @@ The account file is a text file, for example `account.properties`. It has one li
 - Ids and addresses go into the account file as they are. They are not secret.
 - A secret never goes into the account file. A key that ends in `Env` holds the name of an environment variable, for example `MAIL_CLIENT_SECRET`, never the secret. The operator puts the secret into that variable.
 - Hand secrets over through a password manager, and never by mail, chat or ticket. Keep key files and certificate files outside any repository.
+
+## Google Workspace: service account
+
+Use this path when morimail sends unattended from a Google Workspace domain. You create a service account, a JSON key for it and a delegation in the Admin console. Roles you need:
+
+- A Google Cloud account that may create a project, a service account (role Create Service Accounts) and a key (role Service Account Key Admin).
+- A super administrator of the Workspace domain for W6.
+
+> **What this grants.** With domain-wide delegation, the service account can send as any user of the domain. The scope allows sending only. It cannot read mail. Whoever has the key file has this power. To allow one mailbox only, use the [refresh-token path](#google-account-refresh-token) with the audience **Internal**. Review the delegation list in the Admin console from time to time. Deleting the entry stops the app at once.
+
+### W1. Create a project
+
+1. Open https://console.cloud.google.com/ and sign in with your Workspace account.
+2. Go to **Menu** > **IAM & Admin** > **Create a Project**.
+3. In **Project Name**, enter `morimail`.
+4. Next to **Location**, select **Browse**.
+5. Pick your organization. If it is missing, you are not signed in with a Workspace account.
+6. Select **Select**.
+7. Select **Create**. This can take up to a few minutes.
+8. In the project picker, select the new project.
+
+### W2. Turn on the Gmail API
+
+1. Go to **Menu** > **APIs & Services** > **Library** > **Google Workspace**.
+2. Click **Gmail API**.
+3. Click **Enable**.
+
+### W3. Create the service account
+
+1. Go to **Menu** > **IAM & Admin** > **Service Accounts**.
+2. Select the project.
+3. Select **Create service account**.
+4. In the service account name, enter `morimail-sender`. Google makes the ID from the name and you cannot change it later.
+5. Select **Done**. The account needs no role in the project.
+
+### W4. Create the JSON key
+
+1. On the **Service Accounts** page, click the email address of the account. It ends in `.iam.gserviceaccount.com`.
+2. Open the **Keys** tab.
+3. Select **Add key** > **Create new key**.
+4. Set **Key type** to **JSON**.
+5. Select **Create**. The browser downloads the file.
+
+This file is a secret, and it is the only copy. Google cannot give it to you again. Hand it to the operator through a password manager.
+
+If Google refuses to create the key, an organization policy blocks it. The constraint is `iam.disableServiceAccountKeyCreation`. It is on by default for organizations created on or after 2024-05-03. A managed form, `iam.managed.disableServiceAccountKeyCreation`, also exists. An Organization Policy Administrator must exempt the project. Google describes this in its section [Allow service account key creation](https://docs.cloud.google.com/iam/docs/keys-create-delete#allow-creation). The exact text of the refusal is not confirmed.
+
+### W5. Copy the client ID
+
+1. On the **Service Accounts** page, click the email address of the account again.
+2. Select **Show advanced settings**.
+3. Under **Domain-wide delegation**, copy the **Client ID**. It is a long number, not the email address.
+
+### W6. Allow the delegation
+
+A super administrator does this part.
+
+1. Open https://admin.google.com/ as a super administrator.
+2. Go to **Menu** > **Security** > **Access and data control** > **API controls**.
+3. Select **Manage Domain Wide Delegation**.
+4. Select **Add new**.
+5. In **Client ID**, enter the number from W5.
+6. In **OAuth scopes (comma-delimited)**, enter `https://www.googleapis.com/auth/gmail.send` and nothing else.
+7. Select **Authorize**.
+8. Point to the new client ID and select **View details**.
+9. Check that the scope is listed.
+
+Google says: "Changes can take up to 24 hours but typically happen more quickly." If multi-party approval is on, another super administrator must approve the entry.
+
+### W7. Check the mailbox
+
+The mailbox must be a user of the domain, not a group. Gmail must be on for it.
+
+1. In the Admin console, go to **Menu** > **Apps** > **Google Workspace** > **Service status**.
+2. Look at **Gmail**.
+
+The mailbox also needs a licence that includes Gmail. No page we read says this in these words. Google limits each user to 2,000 messages a day, and to 500 in a trial.
+
+### W8. Hand over
+
+| Value | Where the portal shows it | Key in the account file | Secret | Environment variable |
+|-------|---------------------------|-------------------------|--------|----------------------|
+| The JSON key file from W4 | Not in the portal. The browser downloaded it once | `keyFile` | The file is secret, its path is not | none |
+| Address of the sending mailbox | Your user list in the Admin console | `from` | No | none |
+| Fixed text `gmail` | Not in the portal | `transport` | No | none |
+| The same address as `from`, optional | Not in the portal | `mailbox` | No | none |
+
+The key `keyFile` takes the absolute path of the file on the machine that runs morimail. The Client ID of W5 stays in the Admin console. It goes into no key.
+
+### W9. When something fails
+
+| morimail prints | What to fix |
+|-----------------|-------------|
+| `Google token request failed`, `unauthorized_client` | The delegation is missing or not active yet. Check the number and the scope in W6, and wait up to 24 hours. |
+| `Google token request failed`, `access_denied` | The scope in W6 is not the one morimail asks for. Compare it letter by letter. |
+| `Google token request failed`, `invalid_grant` | The mailbox does not exist, the key was deleted, or the clock of the machine is wrong. |
+| `Google token request failed`, `admin_policy_enforced` | A Workspace policy blocks the scope. |
+| `Google token request failed`, `disabled_client` | The key or the client is disabled. Enable it or make a new key. |
+| `Google token request failed`, `deleted_client` | The service account was deleted. Start again at W3. |
+| `Gmail send failed`, `domainPolicy` | The policy of the domain does not allow the app to use Gmail. |
+| `Gmail send failed`, `failedPrecondition` | Probably no Gmail for this mailbox. Check W7. This is not confirmed. |
+| `keyFile: the file does not exist or is not a regular file` | The operator corrects the path. |
+
+Any other HTTP 403 that names no quota: check W2 first, because the API may be off. This is not confirmed.
+
+## Google account: refresh token
+
+Use this path for one mailbox: a personal Google account, or one Workspace mailbox without delegation. The owner of the mailbox signs in once and allows sending. The refresh token stands for this consent.
+
+What this grants: the app can send mail as this one account, and nothing else. The scope allows sending only. Whoever has the client secret and the refresh token has this power.
+
+There are two ways to the OAuth client. Use R1 (Personal mode) when the account that sends also creates the project and no other account will ever send with it. Use R2 (consent screen) in every other case: another account owns the project, several mailboxes send, or the project already has a consent screen.
+
+### R1. Personal mode: create the OAuth client
+
+Google says Personal mode needs no verification, shows no "unverified app" screen and has no 7-day expiry. The choice is final for the project. You cannot switch an existing project to it.
+
+1. Sign in to https://console.cloud.google.com/ with the account that will send.
+2. Open https://console.cloud.google.com/auth/overview/personal
+3. Under **Personal mode project**, keep the offered new project or choose **Create a new project**.
+4. Set the application type to **Web application**.
+5. In **Authorized redirect URIs**, enter `https://developers.google.com/oauthplayground` with no slash at the end.
+6. Leave **Use this client for an AI-powered agent** empty.
+7. Tick the Terms of Service box.
+8. Select **Continue**.
+9. In the dialog **OAuth client created**, copy the **Client ID**.
+10. In the same dialog, copy the **Client secret**. Google never shows the full secret again.
+11. Turn on the Gmail API in this project, as in W2.
+
+Then go on with R3.
+
+### R2. Consent screen and OAuth client
+
+Do this instead of R1. First do W1 (a personal account has no organization to pick) and W2. Then set up the consent screen:
+
+1. Go to **Menu** > **Google Auth platform** > **Branding**.
+2. Select **Get started**.
+3. In **App name**, enter `morimail`.
+4. In **User support email**, enter your address.
+5. Select **Next**.
+6. For **Audience**, choose **Internal** when the project and the sending mailbox belong to the same Workspace organization. Otherwise choose **External**.
+7. Select **Next**.
+8. In **Contact Information**, enter your address.
+9. Select **Next**.
+10. Tick **I agree to the Google API Services: User Data Policy**.
+11. Select **Continue**.
+12. Select **Create**.
+
+Then add the scope:
+
+1. Open **Data Access**.
+2. Select **Add or Remove Scopes**.
+3. In the box under **Manually add scopes**, enter `https://www.googleapis.com/auth/gmail.send`
+4. Add it to the table. The label of this button is not confirmed.
+5. Select **Update**.
+6. Select **Save**, if the page shows it. One Google page names Update and another names Save.
+
+For **External** only, publish the app. Until you do, the status is **Testing**. In **Testing**, only listed test users can sign in, and the consent, with the refresh token, expires after 7 days. An app in production that Google has not verified shows a warning at sign-in and may get at most 100 users over its lifetime. Google does not require verification for fewer than 100 users. Internal apps have neither the warning nor the 7 days.
+
+1. Open **Audience**.
+2. Select **Publish app**.
+3. Check that the status reads **In production**.
+
+Then create the client:
+
+1. Open **Clients**.
+2. Select **Create client**.
+3. Set **Application type** to **Web application**.
+4. In **Name**, enter `morimail`.
+5. In **Authorized redirect URIs**, enter `https://developers.google.com/oauthplayground` with no slash at the end.
+6. Select **Create**.
+7. Copy the **Client ID**.
+8. Copy the **Client secret**. It is shown only now. Later the console shows its last four characters only. A client has at most two secrets, and **Add Secret** makes a new one.
+
+A changed redirect URI can take 5 minutes to a few hours to work.
+
+### R3. Get the refresh token with Google's OAuth 2.0 Playground
+
+The owner of the mailbox does this part.
+
+1. Open a private browser window.
+2. Open https://developers.google.com/oauthplayground/
+3. Click the gear button. The panel **OAuth 2.0 Configuration** opens.
+4. Set **OAuth flow** to **Server-side**.
+5. Set **Access type** to **Offline**.
+6. Set **Force prompt** to **Consent Screen**.
+7. Tick **Use your own OAuth credentials**.
+8. In **OAuth Client ID**, enter the Client ID.
+9. In **OAuth Client secret**, enter the client secret.
+10. Click **Close**.
+11. In step 1 of the page, select nothing in the list. In the field for your own scopes, enter `https://www.googleapis.com/auth/gmail.send`
+12. Click **Authorize APIs**.
+13. Sign in with the mailbox that will send.
+14. For **External** only: Google warns that it has not verified the app. Go on only because it is your own app. The words and links of this screen are not confirmed.
+15. Allow sending mail.
+16. In step 2, click **Exchange authorization code for tokens**.
+17. Copy the value of **Refresh token**. If the page moved on, open step 2 again.
+18. Close the window.
+
+Two cautions. Without your own credentials the Playground revokes the token after 24 hours, and the token then belongs to Google's client, not to yours. The Playground also sends your client ID and secret through a Google server. Google says it does not log them. morimail has no sign-in of its own, so the token comes from this one run.
+
+Personal mode with the Playground: Google documents each part. Nobody tried the combination. This is not confirmed.
+
+### R4. Workspace mailbox only: allow the client
+
+Do this only when your domain restricts apps. A super administrator does it.
+
+1. Open https://admin.google.com/
+2. Go to **Security** > **Access and data control** > **API controls** > **Manage App Access**.
+3. Select **Configure new app**.
+4. Enter the client ID and select **Search**.
+5. Pick the app.
+6. Choose the organizational unit and select **Continue**.
+7. Choose **Specific Google data** with the scope `https://www.googleapis.com/auth/gmail.send`, or choose **Trusted**.
+8. Select **Continue**.
+9. Select **Finish**.
+
+This can take up to 24 hours.
+
+**What ends a refresh token.** Google lists these cases:
+
+- The user removes the access.
+- The token is not used for six months.
+- The password of the account changes (this holds for Gmail scopes).
+- More than 100 live tokens exist for one account and one client.
+- The app is External and in **Testing**, after 7 days.
+
+Then repeat R3 and give the operator the new value. Google also deletes a client that was not used for six months.
+
+To withdraw the access:
+
+1. Open https://myaccount.google.com/linkedapps
+2. Go to **Access to your Google Account** and select the app.
+3. Select **See details**.
+4. Select **Remove access**.
+5. Select **Confirm**.
+
+A personal account may send 500 mails a day, with at most 500 recipients in one mail.
+
+### R5. Hand over
+
+| Value | Where the portal shows it | Key in the account file | Secret | Environment variable |
+|-------|---------------------------|-------------------------|--------|----------------------|
+| Client ID | The dialog **OAuth client created**, or **Clients** | `clientId` | No | none |
+| Client secret | The same dialog, shown once | `clientSecretEnv` | Yes | `MAIL_GMAIL_CLIENT_SECRET` holds the secret |
+| Refresh token | Step 2 of the Playground | `refreshTokenEnv` | Yes | `MAIL_GMAIL_REFRESH_TOKEN` holds the token |
+| Address of the account that signed in | Not in the portal | `from` | No | none |
+| Fixed text `gmail` | Not in the portal | `transport` | No | none |
+
+Leave `keyFile` and `mailbox` out. Keys of both ways in one file stop the run before the first mail.
+
+### R6. When something fails
+
+What morimail prints:
+
+| morimail prints | What to fix |
+|-----------------|-------------|
+| `Google token request failed`, `invalid_grant` | The refresh token was revoked or has expired. Check the list in R4. In R2, check that the status reads **In production**. Repeat R3. |
+| `Google token request failed`, `invalid_client` | The client ID or the secret is wrong, or the client was deleted. |
+| `Google token request failed`, `org_internal` | The audience is Internal and the mailbox is outside the organization. |
+| `Google token request failed`, `admin_policy_enforced` | A Workspace policy blocks the client. See R4. |
+
+What the browser shows during R3:
+
+| The browser shows | What to fix |
+|-------------------|-------------|
+| `redirect_uri_mismatch` | The redirect URI differs from the one in the client, also by a slash at the end. |
+| `client_user_mismatch` | Personal mode, and you signed in with another account than the one that made the project. |
+| `admin_policy_enforced` | See R4. |
 
 ## Microsoft 365
 
@@ -155,6 +424,13 @@ Send one mail first, with `--limit 1`, to your own address. Run the whole campai
 
 ## Not confirmed yet
 
+- Neither Google path was run against live Google. The `gmail` transport has not been verified live either. The Google steps come from Google's pages only.
+- Google, W4: the exact text of the refusal when an organization policy blocks the key.
+- Google, W7: whether a licence that includes Gmail is needed. No page says so in these words.
+- Google, W9: that `failedPrecondition` means no Gmail for the mailbox, and that a 403 without a named quota means the API is off. Both are guesses.
+- Google, R2: the label of the button that adds the scope, and whether the page shows Update or Save.
+- Google, R3: the words and links of the "not verified" warning for an External app.
+- Google, R3: Personal mode together with the Playground. Each part is documented, the combination was not tried.
 - Microsoft 365: the steps for chosen mailboxes were not verified live. [entra-setup.md](entra-setup.md#not-yet-verified-live) lists what no live run has confirmed.
 - Microsoft 365: the roles come from Microsoft's pages. Whether a role below the one named also works was not tried.
 - This manual was written from the official pages. A person has not walked through the portals with it yet.
@@ -163,6 +439,29 @@ Send one mail first, with `--limit 1`, to your own address. Run the whole campai
 
 Read on 2026-12-21.
 
+- Google: https://developers.google.com/workspace/guides/create-project
+- Google: https://developers.google.com/workspace/guides/enable-apis
+- Google: https://developers.google.com/workspace/guides/create-credentials (service account, key, client ID, OAuth client)
+- Google: https://docs.cloud.google.com/iam/docs/service-accounts-create
+- Google: https://docs.cloud.google.com/iam/docs/keys-create-delete
+- Google: https://docs.cloud.google.com/resource-manager/docs/organization-policy/restricting-service-accounts
+- Google: https://knowledge.workspace.google.com/admin/apps/control-api-access-with-domain-wide-delegation
+- Google: https://developers.google.com/identity/protocols/oauth2/service-account
+- Google: https://knowledge.workspace.google.com/admin/users/advanced/turn-a-service-on-or-off-for-google-workspace-users
+- Google: https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace
+- Google: https://developers.google.com/workspace/gmail/api/guides/handle-errors
+- Google: https://support.google.com/cloud/answer/15544987 (get started, Personal mode)
+- Google: https://support.google.com/cloud/answer/15549945 (audience, publishing status, user cap)
+- Google: https://developers.google.com/workspace/guides/configure-oauth-consent
+- Google: https://support.google.com/cloud/answer/15549135 (data access)
+- Google: https://support.google.com/cloud/answer/7454865 (unverified apps)
+- Google: https://support.google.com/cloud/answer/15549257 (clients and secrets)
+- Google: https://support.google.com/cloud/answer/13464323 (when verification is not needed)
+- Google: https://developers.google.com/oauthplayground/
+- Google: https://knowledge.workspace.google.com/admin/apps/control-which-apps-access-google-workspace-data
+- Google: https://developers.google.com/identity/protocols/oauth2
+- Google: https://support.google.com/accounts/answer/13533235
+- Google: https://support.google.com/mail/answer/22839
 - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app
 - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials
 - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-access-web-apis
