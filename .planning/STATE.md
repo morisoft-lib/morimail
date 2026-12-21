@@ -6,10 +6,10 @@ current_phase: 14
 current_phase_name: Live Findings and Gmail in the Serial-Mail Sample
 status: executing
 stopped_at: "14-04 Task 1 checkpoint: waiting for the owner's live Gmail report (13-UAT.md test 2); 14-05 and 14-06 wait on 14-04"
-last_updated: "2026-12-21T09:27:41.662Z"
+last_updated: "2026-12-21T09:29:32.653Z"
 last_activity: 2026-12-21
 last_activity_desc: Plans 14-01..14-03 done, CI green on 0df6247; paused at the 14-04 live-report checkpoint
-state_head: 6d1ca16d149ce982cc71510c4bd25db22fdab421
+state_head: c950abad8f77af45de33a0bfa8e0c157dc4f9649
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-04 after starting the v0.4.0 mileston
 Phase: 14 (Live Findings and Gmail in the Serial-Mail Sample) — EXECUTING
 Plan: 4 of 6
 Status: Paused at checkpoint (14-04 Task 1, owner live Gmail report)
-Last activity: 2026-12-21 - Completed fast task: exit codes in docs/ses-setup.md, 0.4.0 Gmail reminder in docs/release.md
+Last activity: 2026-12-21 - Completed fast task: stop after three transient failures named in spec, entra-setup and README
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -168,6 +168,7 @@ None yet.
 | 261221-bn6 | Admin setup manual for the Google and Microsoft portals; README table of transports and auth methods | 2026-12-21 | 6ae9a4a | [261221-bn6-admin-setup-manual-for-google-and-micros](./quick/261221-bn6-admin-setup-manual-for-google-and-micros/) |
 | 261221-c2r | Add Amazon SES to the admin setup manual | 2026-12-21 | 668af11 | [261221-c2r-add-amazon-ses-to-the-admin-setup-manual](./quick/261221-c2r-add-amazon-ses-to-the-admin-setup-manual/) |
 | 4 | Fix the exit codes in docs/ses-setup.md and add the 0.4.0 Gmail reminder to docs/release.md | 2026-12-21 | 6d1ca16 | — |
+| 5 | Name the stop after three transient failures in docs/spec.md, docs/entra-setup.md and README | 2026-12-21 | c950aba | — |
 
 ### Roadmap Evolution
 
