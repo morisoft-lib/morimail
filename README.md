@@ -2,7 +2,7 @@
 
 morimail is a small Java 17 library that sends templated mail through pluggable transports, one mail at a time. It has two built-in transports: Microsoft Graph, authenticated as an Entra app with a certificate or a client secret, and Amazon SES, authenticated with an AWS access key. The repository also holds a command-line sample, `serial-mail`. It sends one template to a CSV of recipients and keeps a journal, so a rerun skips every mail already accepted. The only runtime dependency of the library is Jackson.
 
-Setup is in [docs/entra-setup.md](docs/entra-setup.md) for Graph and in [docs/ses-setup.md](docs/ses-setup.md) for Amazon SES. The contracts and the deviations from the Microsoft and AWS documentation are in [docs/architecture.md](docs/architecture.md).
+**[docs/admin-setup.md](docs/admin-setup.md)** is the step-by-step manual for administrators of Google and Microsoft 365. [docs/entra-setup.md](docs/entra-setup.md) adds the certificate commands, the Exchange scoping and the first campaign for Graph, and [docs/ses-setup.md](docs/ses-setup.md) covers Amazon SES. The contracts and the deviations from the Microsoft and AWS documentation are in [docs/architecture.md](docs/architecture.md).
 
 ## Status
 

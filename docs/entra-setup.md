@@ -2,6 +2,8 @@
 
 This guide takes you from an empty app registration in Microsoft Entra to a serial mail whose second run sends nothing. It follows spec section 9. Follow the steps in order.
 
+If you do only the portal part, [admin-setup.md](admin-setup.md#microsoft-365) has the click-by-click steps and the list of values to hand over.
+
 ## Before you start
 
 You need:
